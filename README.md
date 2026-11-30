@@ -540,6 +540,64 @@ scripts/serve.sh
 - **改了程式要重新啟動**：公開網址提供的是 `build/` 裡的檔案，改了前端要重新執行 `scripts/serve.sh`（不加 `--no-build`）；這個模式的後端也不會自動重新載入
 - **資料是同一份**：開發模式和這個模式都讀寫 `src/api/data/fantasy.db`，兩邊同時開著也不會互相覆蓋
 
+## 部署到 Fly.io
+
+正式網址：**https://nbaccarat-dashboard.fly.dev**。一台機器放在美東（`iad`），前端和 API 都由同一個後端提供，玩家資料存在掛在 `/data` 的 1GB 磁碟（Volume）。
+
+| 檔案 | 用途 |
+| --- | --- |
+| `fly.toml` | App 名稱、地區、磁碟掛載、健康檢查（`/status`）、機器規格（shared-cpu-1x、512MB），機器不會自動停止 |
+| `Dockerfile` | 先建置前端，再裝後端套件，組成一個映像檔 |
+| `deploy/start.sh` | 容器啟動時執行；有上傳的 `/data/import.db` 就先換成正式資料庫 |
+
+### 更新網站
+
+改完程式碼後，在專案根目錄執行（映像檔在 Fly.io 遠端建置，不用裝 Docker）：
+
+```bash
+fly deploy --ha=false
+```
+
+`--ha=false` 很重要：SQLite 只能有一台機器寫入，不能讓 Fly.io 自動開第二台。
+
+### 管理密碼
+
+管理頁的密碼存在 Fly.io 的 secret `ADMIN_PASSWORD`，本機也有一份在 `src/api/data/admin_password`。要換密碼：
+
+```bash
+fly secrets set ADMIN_PASSWORD='新密碼' -a nbaccarat-dashboard
+```
+
+### 搬移現有資料
+
+把本機的資料庫上傳成 `/data/import.db` 再重啟，啟動時會換成正式資料庫，原本的資料庫會先移到 `/data/backups/replaced-<時間>.db`：
+
+```bash
+cd src/api && ../../.venv/bin/python backup_fantasy.py   # 產生一致的備份，記下輸出的路徑
+fly ssh sftp put <備份檔路徑> /data/import.db -a nbaccarat-dashboard
+fly machine restart -a nbaccarat-dashboard
+```
+
+反過來要把線上資料抓回本機，用管理頁的「下載資料庫」最簡單。
+
+### 常用指令
+
+```bash
+fly status -a nbaccarat-dashboard          # 機器狀態
+fly logs -a nbaccarat-dashboard            # 即時 log（預先抓取失敗會在這裡出現）
+fly ssh console -a nbaccarat-dashboard     # 進到機器裡
+```
+
+### 費用
+
+依 2026 年 11 月的官方價格：512MB 機器每月約 $3.69，1GB 磁碟 $0.15，共用 IPv4 免費，流量很少。合計約 $3.85，在個人帳號每月 $5 的免費額度內（需要綁信用卡）。
+
+### 要注意的事
+
+- **換網址要重新登入**：瀏覽器的登入資料是跟著網址存的，從 Tailscale 網址換到 Fly.io 後，每位玩家都要重新登入一次。可以用原本的金鑰、PIN 碼，或請管理員在管理頁產生登入連結
+- **不要同時用兩個網站**：搬到 Fly.io 後，本機的資料庫就不會再更新，Tailscale 網址如果還開著，兩邊的資料會分岔
+- **備份**：後端每天備份到同一個磁碟上的 `/data/backups/`；Fly.io 另外每天替磁碟做快照（保留 5 天）。重要資料建議偶爾用管理頁下載一份到本機
+
 ## NBA 資料預先抓取
 
 後端啟動後會有一個背景工作，定時向 NBA 更新今天的資料，網頁要資料時直接讀後端記憶體裡的版本：
