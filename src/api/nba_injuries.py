@@ -22,6 +22,7 @@ import urllib.request
 from nba_api.stats.static import teams as static_teams
 from pypdf import PdfReader
 
+import espn
 from cache import cached, with_retry
 from names import name_key
 
@@ -46,7 +47,6 @@ OFFICIAL_STATUS = {
     "Probable": "PROBABLE",
     "Available": None,
 }
-ESPN_TEAMS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}
 
 REPORT_LINK = re.compile(r"https://ak-static\.cms\.nba\.com/referee/injury/Injury-Report_(\d{4}-\d{2}-\d{2})_(\d{2})_?(\d{2})?(AM|PM)\.pdf")
 PAGE_HEADER = re.compile(r"Injury Report: \S+ \S+ [AP]M Page \d+ of \d+")
@@ -147,7 +147,7 @@ def _fetch_espn():
                 status = "OUT" if item.get("status") == "Out" else "GTD"
             reason = " ".join(filter(None, [details.get("side"), details.get("type"), details.get("detail")]))
             rows.append({
-                "team": ESPN_TEAMS.get(abbr, abbr),
+                "team": espn.tricode(abbr),
                 "name": athlete.get("displayName", ""),
                 "status": status,
                 "reason": reason or item.get("shortComment", ""),

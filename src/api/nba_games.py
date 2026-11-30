@@ -3,7 +3,11 @@
 Today's games come from the live scoreboard (real-time scores, clock, leaders).
 Any other date comes from the stats ScoreboardV2 endpoint, which also stands in
 for today when the live scoreboard (cdn.nba.com) is unreachable.
+
+The stats endpoint can keep listing a rescheduled game on its old date, so its
+not-yet-started games are checked against ESPN's schedule for the same date.
 """
+import logging
 import re
 from datetime import date as date_cls, datetime, timedelta, timezone
 from typing import Optional
@@ -12,10 +16,12 @@ from zoneinfo import ZoneInfo
 from nba_api.live.nba.endpoints import scoreboard
 from nba_api.stats.endpoints import scoreboardv2
 
+import espn
 from cache import cached
 
 REQUEST_TIMEOUT = 15
 EASTERN = ZoneInfo("America/New_York")
+log = logging.getLogger("nba")
 
 # Cache TTLs (seconds). A day whose games are all final never changes.
 LIVE_TTL = 15
@@ -148,7 +154,30 @@ def _fetch_games_by_date(game_date: str):
             "away": _stats_team(lines.get((gid, h.get("VISITOR_TEAM_ID")))),
             "leaders": {"home": None, "away": None},
         })
-    return {"date": game_date, "source": "stats", "games": games}
+    return {"date": game_date, "source": "stats", "games": _drop_moved(game_date, games)}
+
+
+def _drop_moved(game_date, games):
+    """Drop scheduled games ESPN doesn't list on this date (moved to another day).
+
+    Best effort: if ESPN can't be reached or lists no games, keep everything.
+    Games that have started or finished, or whose teams aren't known yet, are
+    never dropped.
+    """
+    try:
+        listed = espn.matchups(game_date)
+    except Exception:
+        return games
+    if not listed:
+        return games
+    kept = []
+    for g in games:
+        matchup = (g["away"].get("tricode"), g["home"].get("tricode"))
+        if g["status"] == 1 and all(matchup) and matchup not in listed:
+            log.info("%s: hiding %s %s@%s, not on ESPN's schedule for this date", game_date, g["id"], *matchup)
+            continue
+        kept.append(g)
+    return kept
 
 
 def get_games_by_date(game_date: str, force=False):
