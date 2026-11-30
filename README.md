@@ -561,6 +561,45 @@ fly deploy --ha=false
 
 `--ha=false` 很重要：SQLite 只能有一台機器寫入，不能讓 Fly.io 自動開第二台。
 
+平常不用手動執行：push 到 master 後 GitHub Actions 會自動部署，見下面「push 後自動部署」。
+
+### push 後自動部署
+
+`.github/workflows/deploy.yml`：push 到 master（或在 Actions 頁手動執行）時：
+
+1. **test**：跑前端測試、建置前端、確認後端程式能載入
+2. **deploy**：test 全部通過才執行 `flyctl deploy --remote-only --ha=false`
+
+開 pull request 時只跑 test，不部署。同時有兩次 push 時，後一次會等前一次部署完。進度和失敗原因在 GitHub repo 的 **Actions** 頁；失敗時 GitHub 會寄信通知。
+
+第一次設定：產生只能部署這個 App 的 token，貼到 GitHub repo 的 **Settings → Secrets and variables → Actions → New repository secret**，名稱 `FLY_API_TOKEN`：
+
+```bash
+fly tokens create deploy -a nbaccarat-dashboard -x 8760h   # 有效一年，到期要換新的
+```
+
+### 異地備份
+
+`.github/workflows/backup.yml`：每天 12:00 UTC（台灣晚上 8 點）用管理密碼從網站下載資料庫，加密後存成 GitHub Actions 的 artifact，保留 90 天。也可以在 Actions 頁的「Off-site backup」按 **Run workflow** 立即備份。
+
+repo 是公開的，所以備份一定先加密（AES-256，金鑰由 `BACKUP_PASSPHRASE` 經 PBKDF2 推導）才上傳；沒有密語的人下載到也打不開。
+
+第一次設定，在 GitHub repo 的 Actions secrets 新增兩個：
+
+| 名稱 | 內容 |
+| --- | --- |
+| `ADMIN_PASSWORD` | 和 Fly.io 上的管理密碼相同（本機在 `src/api/data/admin_password`） |
+| `BACKUP_PASSPHRASE` | 自己產生的長密語，例如 `openssl rand -base64 32`。**另外存在密碼管理器**，弄丟了備份就解不開 |
+
+還原：在 Actions 頁打開某次執行，下載 artifact（一個 zip），解開後：
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in fantasy-<時間>.db.enc -out fantasy.db
+# 會詢問密語；解出來的 fantasy.db 可以照「搬移現有資料」上傳回 Fly.io
+```
+
+注意：公開 repo 連續 60 天沒有任何 commit，GitHub 會自動停用排程（會先寄信通知），到 Actions 頁重新啟用即可。換管理密碼時，GitHub 上的 `ADMIN_PASSWORD` 也要一起換，否則備份會失敗並寄信通知。
+
 ### 管理密碼
 
 管理頁的密碼存在 Fly.io 的 secret `ADMIN_PASSWORD`，本機也有一份在 `src/api/data/admin_password`。要換密碼：
@@ -568,6 +607,8 @@ fly deploy --ha=false
 ```bash
 fly secrets set ADMIN_PASSWORD='新密碼' -a nbaccarat-dashboard
 ```
+
+換完記得也更新 GitHub 上的 `ADMIN_PASSWORD` secret，異地備份才不會失敗。
 
 ### 搬移現有資料
 
@@ -597,7 +638,7 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 
 - **換網址要重新登入**：瀏覽器的登入資料是跟著網址存的，從 Tailscale 網址換到 Fly.io 後，每位玩家都要重新登入一次。可以用原本的金鑰、PIN 碼，或請管理員在管理頁產生登入連結
 - **不要同時用兩個網站**：搬到 Fly.io 後，本機的資料庫就不會再更新，Tailscale 網址如果還開著，兩邊的資料會分岔
-- **備份**：後端每天備份到同一個磁碟上的 `/data/backups/`；Fly.io 另外每天替磁碟做快照（保留 5 天）。重要資料建議偶爾用管理頁下載一份到本機
+- **備份**：後端每天備份到同一個磁碟上的 `/data/backups/`；Fly.io 另外每天替磁碟做快照（保留 5 天）；GitHub Actions 每天另存一份加密備份到 GitHub（見「異地備份」）
 
 ## NBA 資料預先抓取
 

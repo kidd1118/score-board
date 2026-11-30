@@ -132,7 +132,7 @@ function BackupPanel({ backups, onBackup, onDownload, busy }) {
           ))}
         </ul>
       )}
-      <p className="meta">伺服器每天自動備份一次，保留最近 14 份，放在 src/api/data/backups/</p>
+      <p className="meta">伺服器每天自動備份一次，保留最近 14 份；GitHub Actions 每天另存一份加密備份（異地備份）</p>
     </section>
   );
 }

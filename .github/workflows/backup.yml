@@ -1,0 +1,47 @@
+# Daily off-site backup: download the fantasy database from the Fly.io site,
+# encrypt it, and keep it as a workflow artifact for 90 days.
+# The repository is public, so the file is always encrypted before upload.
+# Needs the repository secrets ADMIN_PASSWORD and BACKUP_PASSPHRASE
+# (README「異地備份」).
+name: Off-site backup
+
+on:
+  schedule:
+    - cron: '0 12 * * *' # 12:00 UTC = 20:00 Taiwan, early morning US Eastern: no games running
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the database
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          curl -fsS --retry 3 --retry-delay 10 --max-time 120 \
+            -H "X-Admin-Password: $ADMIN_PASSWORD" \
+            -o fantasy.db https://nbaccarat-dashboard.fly.dev/admin/backup/download
+          # Refuse to keep something that isn't an SQLite database.
+          head -c 15 fantasy.db | grep -q "SQLite format 3"
+          echo "size: $(stat -c %s fantasy.db) bytes"
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_PASSPHRASE"
+          name="fantasy-$(date -u +%Y%m%d-%H%M%S).db.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in fantasy.db -out "$name" -pass env:BACKUP_PASSPHRASE
+          rm fantasy.db
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}
+          retention-days: 90
+          if-no-files-found: error
