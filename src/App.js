@@ -5,6 +5,9 @@ import PlayersDashboard from './PlayersDashboard';
 import TeamsDashboard from './TeamsDashboard';
 import FantasyDashboard from './FantasyDashboard';
 import GameDetail from './GameDetail';
+import PlayerProfile from './PlayerProfile';
+import AdminPage from './AdminPage';
+import { consumeLoginLink } from './account';
 
 const PAGES = [
   { key: 'games', label: 'Games' },
@@ -15,9 +18,20 @@ const PAGES = [
 
 // Routes live in the URL hash so a refresh keeps the current view:
 // #/games, #/games/<date>, #/game/<date>/<gameId>, #/teams, #/teams/<teamId>,
-// #/players, #/players/<playerId>, #/fantasy, #/fantasy/<date>
+// #/players, #/players/<playerId>, #/fantasy, #/fantasy/<date>, #/profile/<nickname>,
+// #/admin, and #/login/<token> (a login link: signs in, then shows #/fantasy).
 function parseHash() {
   const [, page, param, extra] = window.location.hash.split('/');
+  if (page === 'profile' && param) {
+    let name = param;
+    try {
+      name = decodeURIComponent(param);
+    } catch {
+      // a malformed escape: show it as typed
+    }
+    return { page: 'profile', id: null, date: null, name };
+  }
+  if (page === 'admin') return { page: 'admin', id: null, date: null };
   if (page === 'game' && /^\d{4}-\d{2}-\d{2}$/.test(param || '') && /^\w+$/.test(extra || '')) {
     return { page: 'game', id: null, date: param, gameId: extra };
   }
@@ -29,10 +43,13 @@ function parseHash() {
 }
 
 function App() {
+  // Bumped by a login link, so the Fantasy page starts over with the new player.
+  const [logins, setLogins] = useState(() => (consumeLoginLink() ? 1 : 0));
   const [route, setRoute] = useState(parseHash);
 
   useEffect(() => {
     const onHash = () => {
+      if (consumeLoginLink()) setLogins((n) => n + 1);
       setRoute(parseHash());
       window.scrollTo(0, 0);
     };
@@ -51,7 +68,13 @@ function App() {
           <a
             key={p.key}
             href={`#/${p.key}`}
-            className={route.page === p.key || (route.page === 'game' && p.key === 'games') ? 'active' : ''}
+            className={
+              route.page === p.key ||
+              (route.page === 'game' && p.key === 'games') ||
+              (route.page === 'profile' && p.key === 'fantasy')
+                ? 'active'
+                : ''
+            }
           >
             {p.label}
           </a>
@@ -65,8 +88,11 @@ function App() {
       )}
       {route.page === 'game' && <GameDetail date={route.date} gameId={route.gameId} />}
       {route.page === 'teams' && <TeamsDashboard selectedId={route.id} />}
+      {route.page === 'profile' && <PlayerProfile name={route.name} />}
+      {route.page === 'admin' && <AdminPage />}
       {route.page === 'fantasy' && (
         <FantasyDashboard
+          key={logins}
           date={route.date}
           onDateChange={(d) => (window.location.hash = d ? `#/fantasy/${d}` : '#/fantasy')}
         />

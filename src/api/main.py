@@ -1,11 +1,16 @@
 import datetime as dt
 import logging
 import os
+import shutil
+import tempfile
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from typing import Dict, Optional, Union
 
 from pydantic import BaseModel
@@ -14,6 +19,8 @@ import nba_players
 import nba_games
 import nba_fantasy
 import prefetch
+import admin
+import store
 from cache import describe
 
 logging.basicConfig(level=logging.INFO)
@@ -129,6 +136,16 @@ class UserIn(BaseModel):
     name: str
 
 
+class PinLoginIn(BaseModel):
+    name: str
+    pin: str
+
+
+class PinIn(BaseModel):
+    # empty removes the PIN
+    pin: str
+
+
 def _nba(fetch):
     """Run an NBA-backed call; rule violations become 400, NBA failures 502."""
     try:
@@ -162,10 +179,29 @@ def _signed_in(token: Optional[str]):
 def register_fantasy_user(user: UserIn):
     return _nba(lambda: nba_fantasy.register(user.name))
 
+@app.post("/fantasy/login")
+def login_fantasy_user(login: PinLoginIn):
+    """Sign in on another device with a nickname and its PIN; returns {name, token}."""
+    try:
+        return nba_fantasy.login_with_pin(login.name, login.pin)
+    except nba_fantasy.LoginFailed as e:
+        raise HTTPException(status_code=429 if e.locked else 401, detail=str(e))
+
 @app.get("/fantasy/me")
 def get_fantasy_me(x_fantasy_token: Optional[str] = Header(None)):
     key = _signed_in(x_fantasy_token)
-    return {"name": nba_fantasy.find_user_name(key)}
+    return {"name": nba_fantasy.find_user_name(key), "hasPin": nba_fantasy.has_pin(key)}
+
+@app.put("/fantasy/me/pin")
+def set_fantasy_pin(body: PinIn, x_fantasy_token: Optional[str] = Header(None)):
+    key = _signed_in(x_fantasy_token)
+    return _nba(lambda: nba_fantasy.set_pin(key, body.pin))
+
+# A new token; the old one and its login links stop working on every device.
+@app.post("/fantasy/me/token")
+def reset_fantasy_token(x_fantasy_token: Optional[str] = Header(None)):
+    key = _signed_in(x_fantasy_token)
+    return nba_fantasy.reset_token(key)
 
 @app.patch("/fantasy/me")
 def rename_fantasy_me(user: UserIn, x_fantasy_token: Optional[str] = Header(None)):
@@ -189,6 +225,11 @@ def get_fantasy_leaderboard(period: Optional[str] = None, date: Optional[str] = 
 def get_fantasy_history(name: str):
     key = _fantasy_user(name)
     return _nba(lambda: nba_fantasy.get_history(key))
+
+@app.get("/fantasy/players/{name}/profile")
+def get_fantasy_profile(name: str):
+    key = _fantasy_user(name)
+    return _nba(lambda: nba_fantasy.get_profile(key))
 
 @app.get("/fantasy/{date}/pool")
 def get_fantasy_pool(date: str):
@@ -231,6 +272,61 @@ def save_fantasy_lineup(date: str, lineup: LineupIn, x_fantasy_token: Optional[s
     key = _signed_in(x_fantasy_token)
     return _nba(lambda: nba_fantasy.save_lineup(date, key, lineup.slots))
 
+
+
+# ---------- admin (password in ADMIN_PASSWORD or data/admin_password) ----------
+
+def _admin(x_admin_password: Optional[str] = Header(None)):
+    try:
+        admin.check(x_admin_password)
+    except admin.AdminDenied as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@app.get("/admin/overview", dependencies=[Depends(_admin)])
+def admin_overview():
+    return admin.overview()
+
+@app.get("/admin/users", dependencies=[Depends(_admin)])
+def admin_users():
+    return admin.users()
+
+@app.patch("/admin/users/{name}", dependencies=[Depends(_admin)])
+def admin_rename_user(name: str, user: UserIn):
+    key = _fantasy_user(name)
+    return _nba(lambda: nba_fantasy.rename(key, user.name))
+
+@app.delete("/admin/users/{name}", dependencies=[Depends(_admin)])
+def admin_delete_user(name: str):
+    return admin.delete_user(_fantasy_user(name))
+
+@app.post("/admin/users/{name}/login", dependencies=[Depends(_admin)])
+def admin_login_token(name: str):
+    return admin.login_token(_fantasy_user(name))
+
+@app.delete("/admin/users/{name}/pin", dependencies=[Depends(_admin)])
+def admin_clear_pin(name: str):
+    return nba_fantasy.set_pin(_fantasy_user(name), "")
+
+@app.post("/admin/resettle/{date}", dependencies=[Depends(_admin)])
+def admin_resettle(date: str):
+    date = _check_date(date)
+    return _nba(lambda: admin.resettle(date))
+
+@app.post("/admin/backup", dependencies=[Depends(_admin)])
+def admin_backup():
+    return {"name": store.backup().name, "backups": store.list_backups()}
+
+# A fresh copy of the database as a download; the temporary file is removed afterwards.
+@app.get("/admin/backup/download", dependencies=[Depends(_admin)])
+def admin_backup_download():
+    folder = tempfile.mkdtemp(prefix="fantasy-backup-")
+    name = f"fantasy-{time.strftime('%Y%m%d-%H%M%S')}.db"
+    path = store.backup(Path(folder) / name)
+    return FileResponse(
+        path, filename=name, media_type="application/octet-stream",
+        background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True),
+    )
 
 
 # Declared last so every API route above wins over a file with the same path.

@@ -2,7 +2,7 @@
 
 Tables:
 
-    users   (key, name, token)                 key = case-folded nickname
+    users   (key, name, token, pin_hash, ...)  key = case-folded nickname
     lineups (date, user_key, slots, final_total, scoring_version, pick_points)
 
 `slots` and `pick_points` are JSON. Renaming a player changes `users.key`, and
@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS lineups (
 CREATE INDEX IF NOT EXISTS lineups_user ON lineups(user_key);
 """
 
+# Columns added after the first release; created on databases that predate them.
+USER_COLUMNS = {
+    "pin_hash": "TEXT",  # optional PIN for signing in on another device
+    "pin_failures": "INTEGER NOT NULL DEFAULT 0",
+    "pin_locked_until": "REAL",  # unix time; wrong PINs lock the name for a while
+}
+
 _ready = False
 _init_lock = threading.Lock()
 
@@ -80,6 +87,10 @@ def _ensure_ready():
         try:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA)
+            have = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            for column, kind in USER_COLUMNS.items():
+                if column not in have:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
             conn.execute("BEGIN IMMEDIATE")
             try:
                 _import_json(conn)
@@ -201,6 +212,66 @@ def put_user(conn, key, name, token):
 
 def rename_user(conn, key, new_key, new_name):
     conn.execute("UPDATE users SET key = ?, name = ? WHERE key = ?", (new_key, new_name, key))
+
+
+def rotate_token(conn, key, token):
+    conn.execute("UPDATE users SET token = ? WHERE key = ?", (token, key))
+
+
+def delete_user(conn, key):
+    """Remove a player and (through the foreign key) every lineup of theirs."""
+    return conn.execute("DELETE FROM users WHERE key = ?", (key,)).rowcount
+
+
+def get_login(conn, key):
+    """The user's row including the PIN columns, or None."""
+    row = conn.execute("SELECT * FROM users WHERE key = ?", (key,)).fetchone()
+    return dict(row) if row else None
+
+
+def set_pin(conn, key, pin_hash):
+    conn.execute(
+        "UPDATE users SET pin_hash = ?, pin_failures = 0, pin_locked_until = NULL WHERE key = ?",
+        (pin_hash, key),
+    )
+
+
+def pin_attempt(conn, key, failures, locked_until=None):
+    conn.execute(
+        "UPDATE users SET pin_failures = ?, pin_locked_until = ? WHERE key = ?",
+        (failures, locked_until, key),
+    )
+
+
+def list_users(conn):
+    """Every player with how many days they played and their latest day."""
+    rows = conn.execute(
+        "SELECT u.key, u.name, u.token IS NOT NULL AS has_token, u.pin_hash IS NOT NULL AS has_pin,"
+        " COUNT(l.date) AS days, MAX(l.date) AS last_date"
+        " FROM users u LEFT JOIN lineups l ON l.user_key = u.key GROUP BY u.key ORDER BY u.name"
+    )
+    return [dict(r) for r in rows]
+
+
+def unsettle(conn, date):
+    """Forget the settled totals of `date`, so they are worked out again on the next read."""
+    return conn.execute(
+        "UPDATE lineups SET final_total = NULL, scoring_version = NULL, pick_points = NULL WHERE date = ?",
+        (date,),
+    ).rowcount
+
+
+def counts(conn):
+    return {
+        "users": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+        "lineups": conn.execute("SELECT COUNT(*) FROM lineups").fetchone()[0],
+        "days": conn.execute("SELECT COUNT(DISTINCT date) FROM lineups").fetchone()[0],
+    }
+
+
+def list_backups():
+    copies = sorted(BACKUP_DIR.glob("fantasy-*.db"), reverse=True) if BACKUP_DIR.exists() else []
+    return [{"name": c.name, "size": c.stat().st_size, "time": c.stat().st_mtime} for c in copies]
 
 
 def put_lineup(conn, date, key, slots):

@@ -177,7 +177,7 @@ test("viewing another player's lineup is read-only and hides unstarted picks", a
   render(<App />);
   await screen.findAllByRole('button', { name: '選擇球員' });
   const board = (await screen.findByText('當日排行榜')).closest('section');
-  fireEvent.click(within(board).getByText('Bob'));
+  fireEvent.click(within(board).getByText('Bob').closest('tr').querySelector('td'));
 
   expect(await screen.findByText('Bob 的陣容')).toBeInTheDocument();
   expect(await screen.findByText('已選擇，開賽後公開')).toBeInTheDocument();
@@ -319,5 +319,5 @@ test('the overall board switches to this week and shows badges', async () => {
   );
   expect(await screen.findByText('本週排行榜')).toBeInTheDocument();
   expect(await screen.findByText(/11\/23 – 11\/29/)).toBeInTheDocument();
-  expect(screen.getByText('Amy', { selector: '.overall td' })).toBeInTheDocument();
+  expect(screen.getByText('Amy', { selector: '.overall .player-link' })).toBeInTheDocument();
 });

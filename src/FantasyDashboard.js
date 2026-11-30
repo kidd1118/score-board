@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { readJson } from './readJson';
+import { jsonBody, loginLink, profileHref, readToken, request, tokenFromText, writeToken } from './account';
 import DateStrip from './DateStrip';
 
 const SLOT_LABELS = { PG: '控球後衛', SG: '得分後衛', SF: '小前鋒', PF: '大前鋒', C: '中鋒', '6TH': '第六人' };
@@ -30,33 +30,6 @@ const MAX_POOL_ROWS = 80;
 const REFRESH_MS = 30000;
 const SCHEDULED = 1;
 const LIVE = 2;
-
-const TOKEN_KEY = 'fantasy-token';
-
-function readToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeToken(token) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // storage blocked: the player stays signed in until the page reloads
-  }
-}
-
-async function request(url, { token, headers, ...options } = {}) {
-  const res = await fetch(url, {
-    ...options,
-    headers: { ...headers, ...(token ? { 'X-Fantasy-Token': token } : {}) },
-  });
-  return readJson(res);
-}
 
 const recentAvg = (p) => p.recent?.avg ?? -1;
 
@@ -384,66 +357,94 @@ function LineupAlerts({ lineup, gamesLeft, now }) {
   );
 }
 
+const JOIN_MODES = {
+  new: { title: '加入遊戲', button: '加入', hint: '取一個暱稱就能組自己的陣容，和其他玩家比積分。' },
+  pin: { title: '用暱稱和 PIN 碼登入', button: '登入', hint: '在原本的裝置設定過 PIN 碼的話，輸入暱稱和 PIN 碼就能繼續使用同一個暱稱。' },
+  key: { title: '用登入連結或金鑰登入', button: '登入', hint: '貼上原本裝置的登入連結或金鑰。直接在這台裝置打開登入連結也可以。' },
+};
+
 function JoinForm({ onJoined }) {
   const [mode, setMode] = useState('new');
   const [value, setValue] = useState('');
+  const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+
+  const switchTo = (next) => {
+    setMode(next);
+    setValue('');
+    setPin('');
+    setError(null);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     const v = value.trim();
-    if (!v) return;
+    if (!v || (mode === 'pin' && !pin)) return;
     setBusy(true);
     setError(null);
     try {
-      const account =
-        mode === 'new'
-          ? await request('/fantasy/users', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: v }),
-            })
-          : { ...(await request('/fantasy/me', { token: v })), token: v };
+      let account;
+      if (mode === 'new') {
+        account = await request('/fantasy/users', { method: 'POST', ...jsonBody({ name: v }) });
+      } else if (mode === 'pin') {
+        account = await request('/fantasy/login', { method: 'POST', ...jsonBody({ name: v, pin }) });
+      } else {
+        const token = tokenFromText(v);
+        account = { ...(await request('/fantasy/me', { token })), token };
+      }
       onJoined(account);
     } catch (err) {
-      setError(err.status === 401 ? '金鑰不正確' : err.message);
+      setError(mode === 'key' && err.status === 401 ? '登入連結或金鑰不正確，可能已經重設過' : err.message);
       setBusy(false);
     }
   };
 
+  const m = JOIN_MODES[mode];
   return (
     <section className="join">
-      <h3>{mode === 'new' ? '加入遊戲' : '用金鑰登入'}</h3>
-      <p className="meta">
-        {mode === 'new'
-          ? '取一個暱稱就能組自己的陣容，和其他玩家比積分。'
-          : '在其他裝置加入過的話，貼上當時的金鑰即可繼續使用同一個暱稱。'}
-      </p>
+      <h3>{m.title}</h3>
+      <p className="meta">{m.hint}</p>
       <form onSubmit={submit}>
         <input
-          aria-label={mode === 'new' ? '暱稱' : '金鑰'}
-          placeholder={mode === 'new' ? '暱稱（最多 20 字）' : '金鑰'}
-          maxLength={mode === 'new' ? 20 : undefined}
+          aria-label={mode === 'key' ? '登入連結或金鑰' : '暱稱'}
+          placeholder={mode === 'key' ? '登入連結或金鑰' : '暱稱（最多 20 字）'}
+          maxLength={mode === 'key' ? undefined : 20}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="submit" disabled={busy || !value.trim()}>
-          {mode === 'new' ? '加入' : '登入'}
+        {mode === 'pin' && (
+          <input
+            aria-label="PIN 碼"
+            placeholder="PIN 碼"
+            type="password"
+            autoComplete="current-password"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+          />
+        )}
+        <button type="submit" disabled={busy || !value.trim() || (mode === 'pin' && !pin)}>
+          {m.button}
         </button>
       </form>
       {error && <div className="error">{error}</div>}
-      <button
-        type="button"
-        className="link-button"
-        onClick={() => {
-          setMode(mode === 'new' ? 'key' : 'new');
-          setValue('');
-          setError(null);
-        }}
-      >
-        {mode === 'new' ? '已經有暱稱？用金鑰登入' : '建立新暱稱'}
-      </button>
+      <div className="join-modes">
+        {mode !== 'new' && (
+          <button type="button" className="link-button" onClick={() => switchTo('new')}>
+            建立新暱稱
+          </button>
+        )}
+        {mode !== 'pin' && (
+          <button type="button" className="link-button" onClick={() => switchTo('pin')}>
+            {mode === 'new' ? '已經有暱稱？' : ''}用暱稱和 PIN 碼登入
+          </button>
+        )}
+        {mode !== 'key' && (
+          <button type="button" className="link-button" onClick={() => switchTo('key')}>
+            用登入連結或金鑰登入
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -495,8 +496,130 @@ function RenameForm({ me, token, onRenamed, onCancel }) {
   );
 }
 
-function AccountBar({ me, token, onLogout, onRenamed }) {
-  const [showKey, setShowKey] = useState(false);
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How to sign in as this player somewhere else: login link, PIN, and resetting the key. */
+function DevicePanel({ token, hasPin, onPinChanged, onTokenReset }) {
+  const [copied, setCopied] = useState(null);
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
+  const [error, setError] = useState(null);
+  const link = loginLink(token);
+
+  const copy = async (text, what) => setCopied((await copyText(text)) ? what : null);
+
+  const run = async (action, done) => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      done(await action());
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePin = (e) => {
+    e.preventDefault();
+    run(
+      () => request('/fantasy/me/pin', { method: 'PUT', token, ...jsonBody({ pin }) }),
+      (body) => {
+        setPin('');
+        onPinChanged(body.hasPin);
+        setMessage('PIN 碼已設定，在其他裝置用「暱稱和 PIN 碼登入」即可');
+      },
+    );
+  };
+
+  const removePin = () =>
+    run(
+      () => request('/fantasy/me/pin', { method: 'PUT', token, ...jsonBody({ pin: '' }) }),
+      () => {
+        onPinChanged(false);
+        setMessage('已移除 PIN 碼');
+      },
+    );
+
+  const resetKey = () => {
+    if (!window.confirm('重設後，舊的金鑰和登入連結都會失效，其他已登入的裝置也會被登出（PIN 碼不受影響）。確定重設？')) return;
+    run(
+      () => request('/fantasy/me/token', { method: 'POST', token }),
+      (body) => {
+        setCopied(null);
+        onTokenReset(body.token);
+        setMessage('已重設金鑰，舊的登入連結已失效');
+      },
+    );
+  };
+
+  return (
+    <div className="device-panel">
+      <div className="device-option">
+        <h4>登入連結</h4>
+        <p className="meta">在手機或其他電腦打開這個連結，就會登入成你。連結等同密碼，請勿公開分享。</p>
+        <div className="copy-row">
+          <input readOnly aria-label="登入連結" value={link} onFocus={(e) => e.target.select()} />
+          <button type="button" onClick={() => copy(link, 'link')}>
+            {copied === 'link' ? '已複製' : '複製'}
+          </button>
+        </div>
+        <p className="meta key">
+          金鑰 <code>{token}</code>{' '}
+          <button type="button" className="link-button" onClick={() => copy(token, 'key')}>
+            {copied === 'key' ? '已複製' : '複製金鑰'}
+          </button>
+        </p>
+      </div>
+
+      <form className="device-option" onSubmit={savePin}>
+        <h4>PIN 碼 {hasPin && <span className="pin-set">已設定</span>}</h4>
+        <p className="meta">設定後，清掉瀏覽器資料或換裝置時，用暱稱和 PIN 碼就能登入。至少 6 個字元，連錯 5 次會鎖 15 分鐘。</p>
+        <div className="copy-row">
+          <input
+            type="password"
+            aria-label={hasPin ? '新的 PIN 碼' : 'PIN 碼'}
+            placeholder={hasPin ? '新的 PIN 碼' : 'PIN 碼（6 個字元以上）'}
+            autoComplete="new-password"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+          />
+          <button type="submit" disabled={busy || pin.length < 6}>
+            {hasPin ? '更改' : '設定'}
+          </button>
+        </div>
+        {hasPin && (
+          <button type="button" className="link-button" onClick={removePin} disabled={busy}>
+            移除 PIN 碼
+          </button>
+        )}
+      </form>
+
+      <div className="device-option">
+        <h4>重設金鑰</h4>
+        <p className="meta">登入連結外流，或在別人的電腦登入過時使用：舊的連結和其他裝置都會失效。</p>
+        <button type="button" className="ghost" onClick={resetKey} disabled={busy}>
+          重設金鑰
+        </button>
+      </div>
+
+      {message && <p className="notice">{message}</p>}
+      {error && <div className="error">{error}</div>}
+    </div>
+  );
+}
+
+function AccountBar({ me, token, hasPin, onLogout, onRenamed, onPinChanged, onTokenReset }) {
+  const [showDevices, setShowDevices] = useState(false);
   const [renaming, setRenaming] = useState(false);
   if (renaming) {
     return (
@@ -518,21 +641,32 @@ function AccountBar({ me, token, onLogout, onRenamed }) {
       <span>
         玩家：<strong>{me}</strong>
       </span>
+      <a className="link-button" href={profileHref(me)}>
+        我的個人頁
+      </a>
       <button className="link-button" onClick={() => setRenaming(true)}>
         更改暱稱
       </button>
-      <button className="link-button" onClick={() => setShowKey(!showKey)}>
-        {showKey ? '隱藏金鑰' : '顯示金鑰'}
+      <button className="link-button" aria-expanded={showDevices} onClick={() => setShowDevices(!showDevices)}>
+        {showDevices ? '收起換裝置登入' : '換裝置登入'}
+        {!hasPin && !showDevices && <span className="meta">（尚未設定 PIN 碼）</span>}
       </button>
       <button className="link-button" onClick={onLogout}>
         登出
       </button>
-      {showKey && (
-        <p className="meta key">
-          金鑰 <code>{token}</code>：在其他裝置用它登入。金鑰是編輯陣容的唯一憑證，請勿分享。
-        </p>
+      {showDevices && (
+        <DevicePanel token={token} hasPin={hasPin} onPinChanged={onPinChanged} onTokenReset={onTokenReset} />
       )}
     </section>
+  );
+}
+
+// Inside a clickable row: following the link must not also select the row.
+function PlayerLink({ name }) {
+  return (
+    <a className="player-link" href={profileHref(name)} onClick={(e) => e.stopPropagation()}>
+      {name}
+    </a>
   );
 }
 
@@ -560,7 +694,7 @@ function DailyBoard({ board, me, viewing, onView }) {
               <tr key={e.player} className={sameName(e.player, viewing) ? 'current' : ''} onClick={() => onView(e.player)}>
                 <td>{e.rank}</td>
                 <td>
-                  {e.player}
+                  <PlayerLink name={e.player} />
                   {sameName(e.player, me) && <span className="meta">（你）</span>}
                 </td>
                 <td>{e.players} / 6</td>
@@ -571,7 +705,7 @@ function DailyBoard({ board, me, viewing, onView }) {
           </tbody>
         </table>
       )}
-      <p className="meta">點選玩家查看陣容；尚未開賽的球員，開賽後才公開</p>
+      <p className="meta">點名字看玩家個人頁，點其他地方看這天的陣容；尚未開賽的球員，開賽後才公開</p>
     </section>
   );
 }
@@ -639,7 +773,7 @@ function OverallBoard({ board, period, onPeriod, me, viewing, onView }) {
                 <tr key={e.player} className={sameName(e.player, viewing) ? 'current' : ''} onClick={() => onView(e.player)}>
                   <td>{e.rank}</td>
                   <td>
-                    {e.player}
+                    <PlayerLink name={e.player} />
                     {sameName(e.player, me) && <span className="meta">（你）</span>}
                     <Badges ids={e.badges} defs={board.badges} />
                   </td>
@@ -654,7 +788,7 @@ function OverallBoard({ board, period, onPeriod, me, viewing, onView }) {
           </table>
         </div>
       )}
-      <p className="meta">只計入已結算的日子，依總積分排名；單日冠軍需當天至少兩人參加 · 點選玩家查看該玩家這天的陣容</p>
+      <p className="meta">只計入已結算的日子，依總積分排名；單日冠軍需當天至少兩人參加 · 點名字看個人頁，點其他地方看該玩家這天的陣容</p>
       {board?.badges && (
         <ul className="badge-legend" aria-label="成就徽章">
           {board.badges.map((b) => (
@@ -763,6 +897,7 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
   const [liveDate, setLiveDate] = useState(null);
   const [token, setToken] = useState(readToken);
   const [me, setMe] = useState(null);
+  const [hasPin, setHasPin] = useState(false);
   // Another player's lineup being looked at; null shows your own.
   const [viewing, setViewing] = useState(null);
   const [lineup, setLineup] = useState(null);
@@ -798,7 +933,10 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
       return;
     }
     request('/fantasy/me', { token })
-      .then((body) => setMe(body.name))
+      .then((body) => {
+        setMe(body.name);
+        setHasPin(!!body.hasPin);
+      })
       .catch((e) => {
         if (e.status === 401) {
           writeToken(null);
@@ -985,11 +1123,17 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
   };
 
   const logout = () => {
-    if (!window.confirm(`登出後，這台裝置需要金鑰才能再編輯「${me}」的陣容。確定登出？`)) return;
+    const how = hasPin ? '登入連結、金鑰或 PIN 碼' : '登入連結或金鑰（建議先在「換裝置登入」設定 PIN 碼）';
+    if (!window.confirm(`登出後，這台裝置需要${how}才能再編輯「${me}」的陣容。確定登出？`)) return;
     writeToken(null);
     setToken(null);
     setMe(null);
     setViewing(null);
+  };
+
+  const tokenReset = (newToken) => {
+    writeToken(newToken);
+    setToken(newToken);
   };
 
   const view = (name) => setViewing(sameName(name, me) ? null : name);
@@ -1029,7 +1173,17 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
         )}
       </section>
 
-      {me && <AccountBar me={me} token={token} onLogout={logout} onRenamed={renamed} />}
+      {me && (
+        <AccountBar
+          me={me}
+          token={token}
+          hasPin={hasPin}
+          onLogout={logout}
+          onRenamed={renamed}
+          onPinChanged={setHasPin}
+          onTokenReset={tokenReset}
+        />
+      )}
       {!token && <JoinForm onJoined={join} />}
 
       {error && <div className="error">{error}</div>}

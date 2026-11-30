@@ -1656,3 +1656,228 @@ body {
 .game-detail .detail-card {
   margin-top: 12px;
 }
+
+/* ---------- signing in on another device ---------- */
+.join form input[type='password'] {
+  flex: 0 1 140px;
+}
+
+.join-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.account a.link-button {
+  text-decoration: none;
+}
+
+.device-panel {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.device-option {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.device-option h4 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.device-option .meta {
+  margin: 0 0 8px;
+}
+
+.device-panel .notice,
+.device-panel .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.pin-set {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--status-good);
+  color: var(--surface);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.copy-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.copy-row input,
+.admin-actions input,
+.admin-link input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.copy-row button,
+.device-option button.ghost,
+.admin-actions button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.device-option button.ghost,
+.admin-actions button.ghost {
+  background: none;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.copy-row button:disabled,
+.device-option button:disabled,
+.admin-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.account .device-panel .key {
+  margin: 0;
+}
+
+/* ---------- player names that open the profile ---------- */
+.player-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+.player-link:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+/* ---------- profile ---------- */
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  align-items: start;
+  margin: 16px 0 20px;
+}
+
+.profile-grid .standings,
+.profile-history {
+  margin: 0;
+}
+
+.badge-legend.earned {
+  margin: 0;
+}
+
+.pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.pick-list li {
+  white-space: nowrap;
+}
+
+/* ---------- admin ---------- */
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+
+.admin-grid .standings {
+  margin: 0;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.admin-actions input {
+  flex: 0 1 180px;
+}
+
+.admin-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0;
+  font-size: 0.9rem;
+}
+
+.admin-facts dt {
+  color: var(--muted);
+}
+
+.admin-facts dd {
+  margin: 0;
+}
+
+.admin-failing,
+.admin-backups {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-row-actions {
+  white-space: nowrap;
+}
+
+.admin-row-actions .link-button + .link-button {
+  margin-left: 12px;
+}
+
+.link-button.danger {
+  color: var(--status-critical);
+}
+
+.admin-link {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  min-width: 220px;
+}
+
+.admin-rename input {
+  flex: 0 1 160px;
+}

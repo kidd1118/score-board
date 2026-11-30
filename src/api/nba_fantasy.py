@@ -19,6 +19,7 @@ until that player's game starts, so lineups can't be copied.
 Data is stored in SQLite (see store.py).
 """
 import datetime as dt
+import hashlib
 import json
 import re
 import secrets
@@ -81,6 +82,14 @@ class LineupError(ValueError):
 
 class NameTaken(LineupError):
     """Someone already registered that name."""
+
+
+class LoginFailed(Exception):
+    """A PIN sign-in that didn't work; `locked` means too many wrong PINs."""
+
+    def __init__(self, message, locked=False):
+        super().__init__(message)
+        self.locked = locked
 
 
 class GameNotFound(LookupError):
@@ -188,6 +197,90 @@ def find_user(name):
     with store.reading() as conn:
         user = store.get_user(conn, key)
     return (key, user["name"]) if user else None
+
+
+# ---------- signing in on another device ----------
+#
+# A player's token is their only credential. Another device gets it from a
+# login link (#/login/<token>), by pasting it, or with the nickname and a PIN
+# the player chose. Resetting the token signs every other device out.
+
+PIN_MIN = 6
+PIN_MAX = 32
+PIN_TRIES = 5  # wrong PINs in a row before the name is locked
+PIN_LOCK = 15 * 60
+PIN_ITERATIONS = 200_000
+
+
+def _hash_pin(pin, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), PIN_ITERATIONS).hex()
+    return f"pbkdf2_sha256${PIN_ITERATIONS}${salt}${digest}"
+
+
+def _pin_matches(pin, stored):
+    try:
+        _, iterations, salt, digest = stored.split("$")
+        given = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), int(iterations)).hex()
+    except ValueError:
+        return False
+    return secrets.compare_digest(given, digest)
+
+
+def set_pin(key, pin):
+    """Set (or with an empty `pin`, remove) the PIN used to sign in elsewhere."""
+    pin = (pin or "").strip()
+    if pin and not (PIN_MIN <= len(pin) <= PIN_MAX):
+        raise LineupError(f"PIN 碼需要 {PIN_MIN} 到 {PIN_MAX} 個字元")
+    with store.writing() as conn:
+        store.set_pin(conn, key, _hash_pin(pin) if pin else None)
+    return {"hasPin": bool(pin)}
+
+
+def has_pin(key):
+    with store.reading() as conn:
+        user = store.get_login(conn, key)
+    return bool(user and user["pin_hash"])
+
+
+def login_with_pin(name, pin):
+    """{name, token} for a nickname and its PIN. Wrong PINs count towards a lock."""
+    key = user_key(name or "")
+    now = time.time()
+    failure = None
+    with store.writing() as conn:
+        user = store.get_login(conn, key)
+        if not user or not user["pin_hash"]:
+            failure = LoginFailed("這個暱稱沒有設定 PIN 碼，請用登入連結或金鑰登入")
+        elif user["pin_locked_until"] and user["pin_locked_until"] > now:
+            minutes = max(1, round((user["pin_locked_until"] - now) / 60))
+            failure = LoginFailed(f"PIN 碼錯誤太多次，請 {minutes} 分鐘後再試", locked=True)
+        elif not _pin_matches(pin or "", user["pin_hash"]):
+            # Recorded before raising, which would roll the transaction back.
+            failures = user["pin_failures"] + 1
+            if failures >= PIN_TRIES:
+                store.pin_attempt(conn, key, 0, now + PIN_LOCK)
+                failure = LoginFailed(f"PIN 碼錯誤太多次，請 {PIN_LOCK // 60} 分鐘後再試", locked=True)
+            else:
+                store.pin_attempt(conn, key, failures)
+                failure = LoginFailed(f"PIN 碼不正確（還可以再試 {PIN_TRIES - failures} 次）")
+        else:
+            store.pin_attempt(conn, key, 0)
+            token = user["token"]
+            if not token:
+                token = secrets.token_urlsafe(18)
+                store.rotate_token(conn, key, token)
+    if failure:
+        raise failure
+    return {"name": user["name"], "token": token}
+
+
+def reset_token(key):
+    """A new token for `key`; the old one, and every login link made from it, stops working."""
+    token = secrets.token_urlsafe(18)
+    with store.writing() as conn:
+        store.rotate_token(conn, key, token)
+    return {"token": token}
 
 
 # ---------- NBA data ----------
@@ -969,6 +1062,62 @@ def get_history(key):
         if mine:
             history.append({"date": date, **mine, "entrants": len(board)})
     return {"history": history}
+
+
+FAVORITES = 5
+
+
+def _settled_picks(entry):
+    """A settled lineup's picks in slot order, each with the points it scored."""
+    points = entry.get("pickPoints") or {}
+    return [
+        {
+            "slot": slot,
+            "id": entry["slots"][slot]["id"],
+            "name": entry["slots"][slot]["name"],
+            "team": entry["slots"][slot].get("team"),
+            "points": points.get(slot, 0),
+        }
+        for slot in SLOTS
+        if slot in entry.get("slots", {})
+    ]
+
+
+def get_profile(key):
+    """A player's page: overall standing, badges, every day's lineup and favourite players.
+
+    Picks are listed only for settled days: before that some games may not have
+    started, and those picks stay hidden from everyone but the owner.
+    """
+    name = find_user_name(key)
+    board = get_leaderboard()
+    standing = next((e for e in board["entries"] if e["player"] == name), None)
+    history = get_history(key)["history"]  # also settles days that just finished
+    lineups = _load()["lineups"]
+
+    days, favorites = [], {}
+    for day in history:
+        entry = lineups.get(day["date"], {}).get(key, {})
+        picks = _settled_picks(entry) if day["final"] and _settled(entry) else None
+        for pick in picks or []:
+            f = favorites.setdefault(pick["id"], {**pick, "count": 0, "points": 0})
+            f["count"] += 1
+            f["points"] = round(f["points"] + pick["points"], 1)
+        days.append({**day, "picks": picks})
+
+    top = sorted(favorites.values(), key=lambda f: (-f["count"], -f["points"], f["name"].casefold()))
+    return {
+        "player": name,
+        "standing": standing and {k: standing[k] for k in ("rank", "total", "days", "average", "best", "wins")},
+        "entrants": len(board["entries"]),
+        "badges": standing["badges"] if standing else [],
+        "badgeDefs": BADGES,
+        "favorites": [
+            {k: f[k] for k in ("id", "name", "team", "count")} | {"average": round(f["points"] / f["count"], 1)}
+            for f in top[:FAVORITES]
+        ],
+        "history": days,
+    }
 
 
 def find_user_name(key):
