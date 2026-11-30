@@ -7,9 +7,12 @@ seconds: during that time the last good value is served if there is one, and the
 NBA servers are not asked again.
 """
 import json
+import logging
 import time
 
 ERROR_BACKOFF = 60
+
+log = logging.getLogger("nba")
 
 _cache = {}
 _failures = {}
@@ -47,12 +50,19 @@ def cached(key, ttl_for, fetch, force=False):
     except Exception as e:
         message = describe(e)
         _failures[key] = (now + ERROR_BACKOFF, message)
+        log.warning("fetching %r failed%s: %s", key, " (serving older data)" if hit else "", message)
         if hit:
             return hit[1]  # stale data beats an error page
         raise NBAUnavailable(message) from e
     _failures.pop(key, None)
     _cache[key] = (time.monotonic() + ttl_for(value), value)
     return value
+
+
+def failures():
+    """{key: message} for fetches that failed recently and are in their backoff."""
+    now = time.monotonic()
+    return {repr(k): f[1] for k, f in _failures.items() if f[0] > now}
 
 
 def is_cached(key):

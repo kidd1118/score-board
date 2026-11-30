@@ -27,7 +27,7 @@ import nba_fantasy
 import nba_games
 import nba_injuries
 import store
-from cache import describe, is_cached
+from cache import describe, failures, is_cached
 
 LIVE_INTERVAL = 15
 IDLE_INTERVAL = 60
@@ -55,7 +55,9 @@ def enabled():
 
 
 def status():
-    return dict(_status)
+    # A failed fetch still serves the last good data, so a round can "succeed" on stale data;
+    # these are the requests that are currently failing.
+    return {**_status, "failing": failures()}
 
 
 def _refresh_round():
