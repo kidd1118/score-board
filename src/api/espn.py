@@ -23,19 +23,73 @@ def get(url):
         return res.read()
 
 
+LIVE_TTL = 20
+GAME_STATUS = {"pre": 1, "in": 2, "post": 3}  # ESPN state -> NBA gameStatus
+
+
+def _ordinal(n):
+    return {1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th")
+
+
+def _period_name(period):
+    """4 -> '4th Qtr', 5 -> 'OT', 6 -> '2OT', the way the NBA's live feed writes them."""
+    if period <= 4:
+        return f"{_ordinal(period)} Qtr"
+    return "OT" if period == 5 else f"{period - 4}OT"
+
+
+def _status(status):
+    """ESPN's status as the NBA live feed's (status, statusText, period, clock)."""
+    kind = status["type"]
+    state, name, period = kind.get("state"), kind.get("name", ""), status.get("period") or 0
+    if state == "post":
+        return 3, "Final" if period <= 4 else f"Final/{_period_name(period)}", period, ""
+    if state != "in":
+        return 1, kind.get("shortDetail", ""), 0, ""
+    if name == "STATUS_HALFTIME":
+        return 2, "Halftime", period, ""
+    if name == "STATUS_END_PERIOD":
+        return 2, f"End of {_period_name(period)}", period, ""
+    return 2, _period_name(period), period, status.get("displayClock", "")
+
+
 def _fetch_events(game_date):
     data = json.loads(get(SCOREBOARD_URL.format(game_date.replace("-", ""))))
     events = []
     for event in data.get("events", []):
-        sides = {c.get("homeAway"): tricode(c["team"]["abbreviation"]) for c in event["competitions"][0]["competitors"]}
-        if "away" in sides and "home" in sides:
-            events.append({"id": event["id"], "away": sides["away"], "home": sides["home"]})
+        competition = event["competitions"][0]
+        sides = {}
+        for c in competition["competitors"]:
+            sides[c.get("homeAway")] = {
+                "tricode": tricode(c["team"]["abbreviation"]),
+                "score": int(c["score"]) if str(c.get("score", "")).isdigit() else None,
+                "periods": [int(l.get("value") or 0) for l in c.get("linescores", [])],
+            }
+        if "away" not in sides or "home" not in sides:
+            continue
+        status, text, period, clock = _status(competition.get("status") or event["status"])
+        events.append({
+            "id": event["id"],
+            "away": sides["away"]["tricode"],
+            "home": sides["home"]["tricode"],
+            "status": status,
+            "statusText": text,
+            "period": period,
+            "clock": clock,
+            "scores": {side: {"score": v["score"], "periods": v["periods"]} for side, v in sides.items()},
+        })
     return events
 
 
 def events(game_date):
-    """[{id, away, home}] ESPN lists for a US Eastern date (YYYY-MM-DD); tricodes are the NBA's."""
+    """[{id, away, home, ...}] ESPN lists for a US Eastern date (YYYY-MM-DD); tricodes are the NBA's.
+    Kept for minutes, so use it for the schedule, not for scores."""
     return cached(("espn-schedule", game_date), lambda _: SCHEDULE_TTL, lambda: _fetch_events(game_date))
+
+
+def live_events(game_date):
+    """Like events(), refreshed every LIVE_TTL seconds for scores, clock and status."""
+    return cached(("espn-live", game_date), lambda _: LIVE_TTL, lambda: _fetch_events(game_date))
 
 
 def matchups(game_date):
@@ -46,9 +100,6 @@ def matchups(game_date):
 def event_id(game_date, away, home):
     """ESPN's id for the game between these NBA tricodes on that date, or None."""
     return next((e["id"] for e in events(game_date) if (e["away"], e["home"]) == (away, home)), None)
-
-
-GAME_STATUS = {"pre": 1, "in": 2, "post": 3}  # ESPN state -> NBA gameStatus
 
 
 def _made_attempted(value):

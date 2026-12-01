@@ -519,26 +519,34 @@ _cdn_down_until = 0.0
 
 
 def _fetch_box(game):
-    """Live box score from cdn.nba.com; when the CDN refuses us, the stats API's or ESPN's.
+    """One game's box score.
 
+    Games in progress (by ESPN's or the NBA's clock) come from ESPN first, whose
+    feed runs minutes ahead of the NBA's; cdn.nba.com is the fallback. Games the
+    NBA calls final come from cdn.nba.com, then the stats API, then ESPN.
     After a CDN failure, skip it for ERROR_BACKOFF seconds instead of trying every game.
-    The stats API has no data for games in progress, so those go to ESPN first;
-    finished games prefer the stats API (the NBA's own numbers) and use ESPN last.
     """
-    global _cdn_down_until
-    if time.monotonic() >= _cdn_down_until:
+    def cdn():
+        global _cdn_down_until
+        if time.monotonic() < _cdn_down_until:
+            raise RuntimeError("cdn.nba.com refused us recently")
         try:
             return with_retry(lambda: _fetch_live_box(game["id"]))
         except Exception:
             _cdn_down_until = time.monotonic() + ERROR_BACKOFF
-    fallbacks = [lambda: _fetch_stats_box(game["id"], game["status"]), lambda: _fetch_espn_box(game)]
-    if game["status"] != FINAL:
-        fallbacks.reverse()
-    try:
-        return fallbacks[0]()
-    except Exception as first:
-        log.warning("box %s: %s; trying the other source", game["id"], describe(first))
-        return fallbacks[1]()
+            raise
+
+    if game["status"] == LIVE or game.get("liveSource") == "espn":
+        sources = [lambda: _fetch_espn_box(game), cdn]
+    else:
+        sources = [cdn, lambda: _fetch_stats_box(game["id"], game["status"]), lambda: _fetch_espn_box(game)]
+    for i, source in enumerate(sources):
+        try:
+            return source()
+        except Exception as e:
+            if i == len(sources) - 1:
+                raise
+            log.warning("box %s: %s; trying the next source", game["id"], describe(e))
 
 
 def _box_key(game):

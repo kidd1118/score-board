@@ -33,7 +33,8 @@ from cache import describe, failures, is_cached
 # Kept low: cdn.nba.com answers 403 to an IP that asks too often.
 LIVE_INTERVAL = 30
 IDLE_INTERVAL = 60
-LIVE_BOX_INTERVAL = 60
+# Box scores of games in progress come from ESPN (see nba_fantasy._fetch_box).
+LIVE_BOX_INTERVAL = 30
 PAUSE = 1.0  # between box score requests, so NBA sees a trickle, not a burst
 BACKUP_INTERVAL = 24 * 60 * 60
 # While the prefetcher keeps things fresh, a visitor only fetches if it falls behind.

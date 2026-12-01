@@ -2,7 +2,9 @@
 
 Today's games come from the live scoreboard (real-time scores, clock, leaders).
 Any other date comes from the stats ScoreboardV2 endpoint, which also stands in
-for today when the live scoreboard (cdn.nba.com) is unreachable.
+for today when the live scoreboard (cdn.nba.com) is unreachable. Games in
+progress take their score, clock and status from ESPN, which is minutes ahead
+of the NBA's live feed.
 
 The stats endpoint can keep listing a rescheduled game on its old date, so its
 not-yet-started games are checked against ESPN's schedule for the same date.
@@ -199,5 +201,43 @@ def get_games(game_date: Optional[str] = None, force=False):
     except Exception:
         live = None
     if live and (not game_date or game_date == live["date"]):
-        return live
-    return get_games_by_date(game_date or _board_date(), force)
+        return _with_espn_live(live)
+    return _with_espn_live(get_games_by_date(game_date or _board_date(), force))
+
+
+def _in_play(game, now):
+    if game["status"] == 2:
+        return True
+    start = game.get("startTimeUTC")
+    return game["status"] == 1 and bool(start) and start <= now
+
+
+def _with_espn_live(board):
+    """Games in progress take their score, clock and status from ESPN, whose feed runs
+    minutes ahead of the NBA's. Such games are marked liveSource "espn"; their box
+    scores then come from ESPN too. A game the NBA already calls final stays the NBA's.
+    Best effort: without ESPN the NBA's data is returned unchanged."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not any(_in_play(g, now) for g in board["games"]):
+        return board
+    try:
+        espn_games = {(e["away"], e["home"]): e for e in espn.live_events(board["date"])}
+    except Exception:
+        return board
+    games = []
+    for g in board["games"]:
+        e = espn_games.get((g["away"].get("tricode"), g["home"].get("tricode")))
+        if not e or g["status"] == 3 or e["status"] == 1:
+            games.append(g)
+            continue
+        games.append({
+            **g,
+            "status": e["status"],
+            "statusText": e["statusText"],
+            "period": e["period"],
+            "clock": e["clock"],
+            "home": {**g["home"], **e["scores"]["home"]},
+            "away": {**g["away"], **e["scores"]["away"]},
+            "liveSource": "espn",
+        })
+    return {**board, "games": games}
