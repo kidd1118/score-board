@@ -1940,3 +1940,23 @@ body {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Back-to-back marker next to a player's game */
+.b2b {
+  display: inline-block;
+  vertical-align: 1px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.b2b-second {
+  border-color: var(--accent);
+  color: var(--text);
+}

@@ -87,6 +87,21 @@ function InjuryBadge({ injury }) {
   );
 }
 
+const B2B_TEXT = {
+  second: '背靠背第二場：前一天也有比賽，可能輪休或減少上場時間',
+  first: '背靠背第一場：隔天還有比賽，可能控制上場時間',
+};
+
+/** Marks a game that is one night of a back-to-back. */
+function B2BBadge({ game }) {
+  if (!game?.b2b) return null;
+  return (
+    <span className={`b2b b2b-${game.b2b}`} title={B2B_TEXT[game.b2b]}>
+      {game.b2b === 'second' ? 'B2B 第2天' : 'B2B 第1天'}
+    </span>
+  );
+}
+
 function formatReportTime(iso) {
   // The report's timestamp is Eastern Time without an offset; show it as published.
   const [date, time] = iso.split('T');
@@ -166,7 +181,7 @@ function SlotCard({ slot, active, editable, onPick, onRemove }) {
           {slot.injury?.reason && <div className="meta injury-reason">{slot.injury.reason}</div>}
           <div className="meta">
             {player.team} · {player.position} · <span title={fullMoney(player.salary)}>{money(player.salary)}</span> ·{' '}
-            {gameLabel(game)}
+            {gameLabel(game)} <B2BBadge game={game} />
           </div>
           {stats &&
             (stats.played ? (
@@ -270,7 +285,7 @@ function PlayerPicker({ slot, pool, pickedIds, budget, saving, onChoose, onClose
                   </span>
                   {p.injury?.reason && <span className="meta injury-reason">{p.injury.reason}</span>}
                   <span className="meta">
-                    {p.team} · {p.position} · {gameLabel(p.game)}
+                    {p.team} · {p.position} · {gameLabel(p.game)} <B2BBadge game={p.game} />
                   </span>
                   <span className="meta">
                     平均 {avgLine(p.avg)} · {p.gp} 場

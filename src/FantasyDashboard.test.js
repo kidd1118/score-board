@@ -26,7 +26,7 @@ const pool = {
       id: 1, name: 'Jayson Tatum', team: 'BOS', position: 'F-G', slots: ['PG', 'SG', 'SF', 'PF', '6TH'],
       salary: 58456566, salaryListed: true,
       injury: { status: 'QUESTIONABLE', label: 'Questionable', reason: 'Right Knee Inflammation', source: 'NBA' },
-      gp: 15, avg: { pts: 26, reb: 7, ast: 6, stl: 1, blk: 1, tov: 3 }, avgPoints: 109, game, locked: false,
+      gp: 15, avg: { pts: 26, reb: 7, ast: 6, stl: 1, blk: 1, tov: 3 }, avgPoints: 109, game: { ...game, b2b: 'second' }, locked: false,
       recent: { games: [120, 130, 140, 125, 135], avg: 130 },
     },
     {
@@ -171,6 +171,15 @@ test('picking a PG lists only eligible, unlocked players and saves with my token
   await waitFor(() => expect(screen.getAllByText('尚未選擇')).toHaveLength(5));
   expect(screen.queryByText('選擇 PG（控球後衛）')).not.toBeInTheDocument(); // picker closes after saving
   expect(screen.getByText('Jayson Tatum', { selector: '.slot-player' })).toBeInTheDocument();
+});
+
+test('the picker marks players on the second night of a back-to-back', async () => {
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', { name: '選擇球員' }))[0]); // PG
+  const row = (await screen.findByText('Jayson Tatum')).closest('button');
+  const badge = within(row).getByText('B2B 第2天');
+  expect(badge).toHaveAttribute('title', expect.stringContaining('前一天也有比賽'));
+  expect(within(screen.getByText('Started Guy').closest('button')).queryByText(/B2B/)).not.toBeInTheDocument();
 });
 
 test("viewing another player's lineup is read-only and hides unstarted picks", async () => {

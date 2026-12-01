@@ -563,9 +563,9 @@ def _box(game, force=False):
     )
 
 
-def _game_view(game, team_id):
+def _game_view(game, team_id, b2b=None):
     home = game["home"].get("id") == team_id
-    opponent = game["away"] if home else game["home"]
+    own, opponent = (game["home"], game["away"]) if home else (game["away"], game["home"])
     return {
         "id": game["id"],
         "status": game["status"],
@@ -573,7 +573,27 @@ def _game_view(game, team_id):
         "startTimeUTC": game["startTimeUTC"],
         "home": home,
         "opponent": opponent.get("tricode"),
+        "b2b": (b2b or {}).get(own.get("tricode")),
     }
+
+
+def _back_to_back(date):
+    """{team tricode: "second" | "first"} for teams that also play the day before
+    (second night of a back-to-back) or the day after (first night).
+
+    Uses ESPN's schedule, which is cached for minutes, so this adds no NBA requests.
+    Best effort: a day ESPN can't give is treated as having no games.
+    """
+    day = dt.date.fromisoformat(date)
+
+    def teams(offset):
+        try:
+            return {t for pair in espn.matchups((day + dt.timedelta(days=offset)).isoformat()) for t in pair}
+        except Exception:
+            return set()
+
+    after, before = teams(1), teams(-1)
+    return {**{t: "first" for t in after}, **{t: "second" for t in before}}
 
 
 def _games_by_team(date):
@@ -597,6 +617,7 @@ def get_pool(date):
         logs = _game_logs(date)
     except Exception:
         logs = {}  # recent form is a nice-to-have; the pool works without it
+    b2b = _back_to_back(date)
     pool = []
     for p in _players():
         game = by_team.get(p["teamId"])
@@ -606,7 +627,7 @@ def get_pool(date):
         pool.append({
             **p,
             "slots": eligible_slots(p["position"]),
-            "game": _game_view(game, p["teamId"]),
+            "game": _game_view(game, p["teamId"], b2b),
             "locked": locked,
             # Availability only matters before tip-off.
             "injury": injuries.get(p["name"], p["team"]) if injuries and not locked else None,
@@ -621,7 +642,7 @@ def get_pool(date):
     }
 
 
-def _slot_view(slot, pick, games_by_id, reveal, injuries):
+def _slot_view(slot, pick, games_by_id, reveal, injuries, b2b=None):
     empty = {
         "slot": slot, "player": None, "game": None, "stats": None, "points": 0,
         "locked": False, "hidden": False, "injury": None,
@@ -635,7 +656,7 @@ def _slot_view(slot, pick, games_by_id, reveal, injuries):
     view = {
         **empty,
         "player": {**{k: pick[k] for k in ("id", "name", "team", "position")}, "salary": _pick_salary(pick)},
-        "game": _game_view(game, pick["teamId"]) if game else None,
+        "game": _game_view(game, pick["teamId"], b2b) if game else None,
         "locked": locked,
         "injury": injuries.get(pick["name"], pick["team"]) if injuries and not locked else None,
     }
@@ -661,7 +682,8 @@ def get_lineup(date, key, reveal=True):
         games_by_id.get(p["gameId"], {}).get("status") == SCHEDULED for p in picks.values()
     )
     injuries = nba_injuries.statuses_for(date) if upcoming and reveal else None
-    slots = [_slot_view(slot, picks.get(slot), games_by_id, reveal, injuries) for slot in SLOTS]
+    b2b = _back_to_back(date) if picks else None
+    slots = [_slot_view(slot, picks.get(slot), games_by_id, reveal, injuries, b2b) for slot in SLOTS]
     total = round(sum(s["points"] for s in slots), 1)
     salary = sum(_pick_salary(p) for p in picks.values())
 
