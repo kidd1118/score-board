@@ -1881,3 +1881,62 @@ body {
 .admin-rename input {
   flex: 0 1 160px;
 }
+
+/* Admin: merging a duplicate account into a main one */
+.admin-merge {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  min-width: 260px;
+  white-space: normal;
+}
+
+.admin-merge label {
+  font-size: 0.85rem;
+}
+
+.admin-merge select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.admin-merge .admin-actions .link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+
+.admin-merge .notice {
+  margin: 0;
+}
+
+.admin-merge .notice p,
+.admin-merge .notice ul {
+  margin: 0 0 6px;
+}
+
+.admin-merge .notice ul {
+  padding-left: 18px;
+}
+
+.danger-button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border: 1px solid var(--status-critical);
+  border-radius: 6px;
+  background: var(--status-critical);
+  color: var(--bg); /* light text in light mode, dark text on the brighter red in dark mode */
+  cursor: pointer;
+}
+
+.danger-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -58,6 +58,17 @@ function respond(url, options = {}) {
     if (admin !== 'secret') return [401, { detail: '管理密碼不正確' }];
     if (url === '/admin/overview') return overview;
     if (url === '/admin/users') return { users };
+    if (url === '/admin/users/test123/merge') {
+      const plan = {
+        source: 'test123',
+        target: body.into,
+        moved: ['2026-11-21'],
+        conflicts: [{ date: '2026-11-22', keep: 120, drop: 200 }],
+      };
+      if (body.dryRun) return { ...plan, dryRun: true };
+      users = users.filter((u) => u.name !== 'test123');
+      return { ...plan, dryRun: false, backup: 'fantasy-20261201-093558.db' };
+    }
     if (options.method === 'DELETE') {
       users = users.filter((u) => `/admin/users/${encodeURIComponent(u.name)}` !== url);
       return { deleted: true };
@@ -184,5 +195,25 @@ test('the admin page asks for the password, then manages players', async () => {
   const row = screen.getByRole('link', { name: 'test123' }).closest('tr');
   fireEvent.click(within(row).getByRole('button', { name: '刪除' }));
   expect(await screen.findByText('已刪除「test123」')).toBeInTheDocument();
+  expect(await screen.findByText('玩家（1）')).toBeInTheDocument();
+});
+
+test('the admin page previews and merges a duplicate account into a main one', async () => {
+  sessionStorage.setItem('admin-password', 'secret');
+  window.location.hash = '#/admin';
+  render(<App />);
+  const row = (await screen.findByRole('link', { name: 'test123' })).closest('tr');
+  fireEvent.click(within(row).getByRole('button', { name: '合併到…' }));
+  fireEvent.change(within(row).getByLabelText('test123 要合併到的主帳號'), { target: { value: 'Amy' } });
+  fireEvent.click(within(row).getByRole('button', { name: '預覽' }));
+
+  expect(await within(row).findByText('1 天的陣容會搬到「Amy」：2026-11-21')).toBeInTheDocument();
+  expect(within(row).getByText('2026-11-22：保留 120 分，捨棄 200 分')).toBeInTheDocument();
+  const preview = global.fetch.mock.calls.find(([url]) => url === '/admin/users/test123/merge');
+  expect(JSON.parse(preview[1].body)).toEqual({ into: 'Amy', dryRun: true });
+
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(within(row).getByRole('button', { name: '確認合併' }));
+  expect(await screen.findByText(/已把「test123」合併到「Amy」：搬了 1 天，捨棄 1 天重複的陣容/)).toBeInTheDocument();
   expect(await screen.findByText('玩家（1）')).toBeInTheDocument();
 });

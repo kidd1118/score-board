@@ -304,6 +304,20 @@ def admin_delete_user(name: str):
 def admin_login_token(name: str):
     return admin.login_token(_fantasy_user(name))
 
+class MergeIn(BaseModel):
+    # the main account that keeps everything
+    into: str
+    dryRun: bool = False
+
+
+@app.post("/admin/users/{name}/merge", dependencies=[Depends(_admin)])
+def admin_merge_user(name: str, body: MergeIn):
+    source, target = _fantasy_user(name), _fantasy_user(body.into)
+    try:
+        return admin.merge_users(source, target, body.dryRun)
+    except admin.MergeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 @app.delete("/admin/users/{name}/pin", dependencies=[Depends(_admin)])
 def admin_clear_pin(name: str):
     return nba_fantasy.set_pin(_fantasy_user(name), "")

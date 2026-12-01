@@ -166,10 +166,100 @@ function ResettlePanel({ onResettle, busy, result }) {
   );
 }
 
-function UserRow({ user, call, onChanged }) {
+const points = (total) => (total == null ? '未結算' : `${total} 分`);
+
+// Moves one player's lineups into a main account, then deletes the player.
+function MergePanel({ user, others, call, onChanged, onClose }) {
+  const [into, setInto] = useState('');
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const send = (dryRun) =>
+    call(`${userPath(user.name)}/merge`, { method: 'POST', ...jsonBody({ into, dryRun }) });
+
+  const preview = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setPlan(await send(true));
+    setBusy(false);
+  };
+
+  const merge = async () => {
+    if (!window.confirm(`把「${plan.source}」合併到「${plan.target}」並刪除「${plan.source}」？這無法復原（合併前會自動備份）。`))
+      return;
+    setBusy(true);
+    const body = await send(false);
+    setBusy(false);
+    if (body) {
+      onClose();
+      onChanged(`已把「${body.source}」合併到「${body.target}」：搬了 ${body.moved.length} 天，捨棄 ${body.conflicts.length} 天重複的陣容。合併前的備份：${body.backup}`);
+    }
+  };
+
+  return (
+    <div className="admin-merge">
+      <form className="admin-actions" onSubmit={preview}>
+        <label>
+          把「{user.name}」合併到主帳號{' '}
+          <select
+            aria-label={`${user.name} 要合併到的主帳號`}
+            value={into}
+            onChange={(e) => {
+              setInto(e.target.value);
+              setPlan(null);
+            }}
+          >
+            <option value="">選擇主帳號…</option>
+            {others.map((o) => (
+              <option key={o.name} value={o.name}>
+                {o.name}（{o.days} 天）
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" disabled={!into || busy}>
+          預覽
+        </button>
+        <button type="button" className="link-button" onClick={onClose}>
+          取消
+        </button>
+      </form>
+      {plan && (
+        <div className="notice">
+          <p>
+            {plan.moved.length > 0
+              ? `${plan.moved.length} 天的陣容會搬到「${plan.target}」：${plan.moved.join('、')}`
+              : `沒有可以搬過去的陣容。`}
+          </p>
+          {plan.conflicts.length > 0 && (
+            <>
+              <p>這些日子兩邊都有陣容，保留「{plan.target}」的，捨棄「{plan.source}」的：</p>
+              <ul>
+                {plan.conflicts.map((c) => (
+                  <li key={c.date}>
+                    {c.date}：保留 {points(c.keep)}，捨棄 {points(c.drop)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="meta">
+            合併後「{plan.source}」會被刪除，它的金鑰、登入連結和 PIN 碼都會失效；「{plan.target}」的暱稱和登入方式不變。
+          </p>
+          <button className="danger-button" onClick={merge} disabled={busy}>
+            確認合併
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserRow({ user, others, call, onChanged }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(user.name);
   const [link, setLink] = useState(null);
+  const [merging, setMerging] = useState(false);
 
   const rename = async (e) => {
     e.preventDefault();
@@ -216,6 +306,9 @@ function UserRow({ user, call, onChanged }) {
             <span className="meta">傳給玩家，在新裝置打開就能登入</span>
           </div>
         )}
+        {merging && (
+          <MergePanel user={user} others={others} call={call} onChanged={onChanged} onClose={() => setMerging(false)} />
+        )}
       </td>
       <td>{user.days}</td>
       <td>{user.lastDate || '–'}</td>
@@ -230,6 +323,11 @@ function UserRow({ user, call, onChanged }) {
         {user.hasPin && (
           <button className="link-button" onClick={clearPin}>
             移除 PIN
+          </button>
+        )}
+        {others.length > 0 && (
+          <button className="link-button" onClick={() => setMerging(true)}>
+            合併到…
           </button>
         )}
         <button className="link-button danger" onClick={remove}>
@@ -385,12 +483,12 @@ export default function AdminPage() {
               </thead>
               <tbody>
                 {users.map((u) => (
-                  <UserRow key={u.name} user={u} call={call} onChanged={changed} />
+                  <UserRow key={u.name} user={u} others={users.filter((o) => o.name !== u.name)} call={call} onChanged={changed} />
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="meta">「登入連結」用來幫忘記登入方式的玩家找回帳號；刪除會一起刪掉他所有的陣容。</p>
+          <p className="meta">「登入連結」用來幫忘記登入方式的玩家找回帳號；「合併到…」把重複帳號的陣容搬到主帳號後刪掉它；刪除會一起刪掉他所有的陣容。</p>
         </section>
       )}
     </div>

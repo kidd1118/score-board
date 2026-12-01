@@ -109,3 +109,65 @@ def resettle(date):
         cleared = store.unsettle(conn, date)
     board = nba_fantasy.get_daily_leaderboard(date)
     return {"date": date, "lineups": cleared, "entries": board["entries"]}
+
+
+class MergeError(Exception):
+    pass
+
+
+def _points(total):
+    """Settled total as the API shows it (150.0 -> 150); None while unsettled."""
+    return int(total) if total is not None and float(total).is_integer() else total
+
+
+def _merge_plan(conn, source, target):
+    if source == target:
+        raise MergeError("不能合併到同一個帳號")
+    users = {k: store.get_user(conn, k) for k in (source, target)}
+    for k, user in users.items():
+        if user is None:
+            raise LookupError(k)
+    rows = conn.execute(
+        "SELECT date, user_key, final_total FROM lineups WHERE user_key IN (?, ?) ORDER BY date",
+        (source, target),
+    ).fetchall()
+    by_date = {}
+    for r in rows:
+        by_date.setdefault(r["date"], {})[r["user_key"]] = r["final_total"]
+    moved, conflicts = [], []
+    for date, owners in by_date.items():
+        if source not in owners:
+            continue
+        if target in owners:
+            conflicts.append({"date": date, "keep": _points(owners[target]), "drop": _points(owners[source])})
+        else:
+            moved.append(date)
+    return {
+        "source": users[source]["name"],
+        "target": users[target]["name"],
+        "moved": moved,
+        "conflicts": conflicts,
+    }
+
+
+def merge_users(source, target, dry_run=False):
+    """Move `source`'s lineups to `target`, then delete `source`.
+
+    On a date both played, the main account's (`target`) lineup is kept and
+    the other one is dropped. `target` keeps its own name, key, token and PIN,
+    so `source`'s login link and PIN stop working. A backup is taken first.
+    """
+    with store.reading() as conn:
+        plan = _merge_plan(conn, source, target)
+    if dry_run:
+        return {**plan, "dryRun": True}
+    backup = store.backup().name
+    with store.writing() as conn:
+        plan = _merge_plan(conn, source, target)  # again inside the transaction
+        conn.execute(
+            "UPDATE lineups SET user_key = ? WHERE user_key = ?"
+            " AND date NOT IN (SELECT date FROM lineups WHERE user_key = ?)",
+            (target, source, target),
+        )
+        store.delete_user(conn, source)  # cascades to the dropped lineups
+    return {**plan, "dryRun": False, "backup": backup}
