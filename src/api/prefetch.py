@@ -8,7 +8,8 @@ Here one background thread refreshes, one request at a time:
 
 - the live board (today's games) every LIVE_INTERVAL seconds while a game is
   live, otherwise every IDLE_INTERVAL seconds
-- the box score of every live game on each of those rounds; finished games once
+- the box score of every live game every LIVE_BOX_INTERVAL seconds; finished
+  games once
 - players and season averages, game logs and the injury report when their
   cache runs out
 
@@ -29,8 +30,10 @@ import nba_injuries
 import store
 from cache import describe, failures, is_cached
 
-LIVE_INTERVAL = 15
+# Kept low: cdn.nba.com answers 403 to an IP that asks too often.
+LIVE_INTERVAL = 30
 IDLE_INTERVAL = 60
+LIVE_BOX_INTERVAL = 60
 PAUSE = 1.0  # between box score requests, so NBA sees a trickle, not a burst
 BACKUP_INTERVAL = 24 * 60 * 60
 # While the prefetcher keeps things fresh, a visitor only fetches if it falls behind.
@@ -40,6 +43,7 @@ log = logging.getLogger("prefetch")
 
 _thread = None
 _stop = threading.Event()
+_box_fetched = {}  # game id -> time.monotonic() of the last box score refresh
 _status = {
     "enabled": False,
     "lastRound": None,
@@ -66,6 +70,8 @@ def _refresh_round():
     date = board["date"]
     games = board["games"]
     live = [g for g in games if g["status"] == nba_fantasy.LIVE]
+    for gone in set(_box_fetched) - {g["id"] for g in games}:
+        del _box_fetched[gone]  # yesterday's games
     boxes = 0
     for game in games:
         if _stop.is_set():
@@ -75,6 +81,9 @@ def _refresh_round():
         # Finished games keep their box score for hours; refetch only once it expires.
         if game["status"] == nba_fantasy.FINAL and is_cached(nba_fantasy._box_key(game)):
             continue
+        if time.monotonic() - _box_fetched.get(game["id"], float("-inf")) < LIVE_BOX_INTERVAL:
+            continue
+        _box_fetched[game["id"]] = time.monotonic()
         nba_fantasy._box(game, force=True)
         boxes += 1
         _stop.wait(PAUSE)

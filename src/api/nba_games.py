@@ -92,6 +92,7 @@ def _fetch_live_games():
         leaders = g.get("gameLeaders") or {}
         games.append({
             "id": g.get("gameId"),
+            "date": board.get("gameDate"),
             "status": g.get("gameStatus"),
             "statusText": (g.get("gameStatusText") or "").strip(),
             "period": g.get("period"),
@@ -143,6 +144,7 @@ def _fetch_games_by_date(game_date: str):
         seen.add(gid)
         games.append({
             "id": gid,
+            "date": game_date,
             "status": h.get("GAME_STATUS_ID"),
             "statusText": (h.get("GAME_STATUS_TEXT") or "").strip(),
             "period": h.get("LIVE_PERIOD"),

@@ -5,6 +5,7 @@ import urllib.request
 from cache import cached
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={}"
+SUMMARY_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={}"
 REQUEST_TIMEOUT = 15
 SCHEDULE_TTL = 10 * 60
 
@@ -22,16 +23,76 @@ def get(url):
         return res.read()
 
 
-def _fetch_matchups(game_date):
+def _fetch_events(game_date):
     data = json.loads(get(SCOREBOARD_URL.format(game_date.replace("-", ""))))
-    matchups = set()
+    events = []
     for event in data.get("events", []):
         sides = {c.get("homeAway"): tricode(c["team"]["abbreviation"]) for c in event["competitions"][0]["competitors"]}
         if "away" in sides and "home" in sides:
-            matchups.add((sides["away"], sides["home"]))
-    return matchups
+            events.append({"id": event["id"], "away": sides["away"], "home": sides["home"]})
+    return events
+
+
+def events(game_date):
+    """[{id, away, home}] ESPN lists for a US Eastern date (YYYY-MM-DD); tricodes are the NBA's."""
+    return cached(("espn-schedule", game_date), lambda _: SCHEDULE_TTL, lambda: _fetch_events(game_date))
 
 
 def matchups(game_date):
     """{(away, home)} NBA tricodes ESPN lists for a US Eastern date (YYYY-MM-DD)."""
-    return cached(("espn-schedule", game_date), lambda _: SCHEDULE_TTL, lambda: _fetch_matchups(game_date))
+    return {(e["away"], e["home"]) for e in events(game_date)}
+
+
+def event_id(game_date, away, home):
+    """ESPN's id for the game between these NBA tricodes on that date, or None."""
+    return next((e["id"] for e in events(game_date) if (e["away"], e["home"]) == (away, home)), None)
+
+
+GAME_STATUS = {"pre": 1, "in": 2, "post": 3}  # ESPN state -> NBA gameStatus
+
+
+def _made_attempted(value):
+    made, _, attempted = (value or "0-0").partition("-")
+    return int(made or 0), int(attempted or 0)
+
+
+def _number(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def box_score(event):
+    """One game's box score: {status, teams: [{tricode, players: [{name, position, starter, played,
+    minutes, fgm, fga, fg3m, fg3a, ftm, fta, reb, ast, stl, blk, tov, pf, pm}]}]}. Not cached."""
+    data = json.loads(get(SUMMARY_URL.format(event)))
+    state = data["header"]["competitions"][0]["status"]["type"]["state"]
+    teams = []
+    for team in data.get("boxscore", {}).get("players", []):
+        players = []
+        for group in team.get("statistics", []):
+            keys = group.get("keys", [])
+            for a in group.get("athletes", []):
+                row = dict(zip(keys, a.get("stats") or []))
+                fgm, fga = _made_attempted(row.get("fieldGoalsMade-fieldGoalsAttempted"))
+                fg3m, fg3a = _made_attempted(row.get("threePointFieldGoalsMade-threePointFieldGoalsAttempted"))
+                ftm, fta = _made_attempted(row.get("freeThrowsMade-freeThrowsAttempted"))
+                minutes = _number(row.get("minutes"))
+                players.append({
+                    "name": a["athlete"].get("displayName", ""),
+                    "position": (a["athlete"].get("position") or {}).get("abbreviation", ""),
+                    "starter": bool(a.get("starter")),
+                    "played": not a.get("didNotPlay") and bool(row) and (minutes > 0 or fga + fta > 0),
+                    "minutes": minutes,
+                    "fgm": fgm, "fga": fga, "fg3m": fg3m, "fg3a": fg3a, "ftm": ftm, "fta": fta,
+                    "reb": _number(row.get("rebounds")),
+                    "ast": _number(row.get("assists")),
+                    "stl": _number(row.get("steals")),
+                    "blk": _number(row.get("blocks")),
+                    "tov": _number(row.get("turnovers")),
+                    "pf": _number(row.get("fouls")),
+                    "pm": _number((row.get("plusMinus") or "0").lstrip("+")),
+                })
+        teams.append({"tricode": tricode(team["team"]["abbreviation"]), "players": players})
+    return {"status": GAME_STATUS.get(state, 1), "teams": teams}

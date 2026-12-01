@@ -21,6 +21,7 @@ Data is stored in SQLite (see store.py).
 import datetime as dt
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
@@ -30,11 +31,14 @@ from pathlib import Path
 from nba_api.live.nba.endpoints import boxscore
 from nba_api.stats.endpoints import boxscoretraditionalv3, leaguedashplayerstats, playergamelogs, playerindex
 
+import espn
 import nba_games
 import nba_injuries
 import store
-from cache import ERROR_BACKOFF, cached, with_retry
+from cache import ERROR_BACKOFF, cached, describe, with_retry
 from names import name_key
+
+log = logging.getLogger("nba")
 
 REQUEST_TIMEOUT = 15
 
@@ -463,13 +467,63 @@ def _fetch_stats_box(game_id, status):
     return {"status": status, "players": stats, "people": people}
 
 
+def _nba_ids():
+    """ESPN name + team -> NBA person id, from the player pool."""
+    by_team, by_name = {}, {}
+    for p in _players():
+        key = name_key(p["name"])
+        by_team[(key, p["team"])] = p["id"]
+        by_name.setdefault(key, []).append(p["id"])
+    def lookup(name, team):
+        key = name_key(name)
+        if (key, team) in by_team:
+            return by_team[(key, team)]
+        ids = by_name.get(key, [])
+        return ids[0] if len(ids) == 1 else None  # traded since the pool was fetched
+    return lookup
+
+
+def _fetch_espn_box(game):
+    """The same shape as the NBA box scores, built from ESPN's; players are matched by name."""
+    away, home = game["away"].get("tricode"), game["home"].get("tricode")
+    date = game.get("date") or nba_games._board_date()
+    event = espn.event_id(date, away, home)
+    if event is None:
+        raise LookupError(f"ESPN has no {away}@{home} on {date}")
+    box = espn.box_score(event)
+    lookup = _nba_ids()
+    stats, people, unmatched = {}, {}, []
+    for team in box["teams"]:
+        for p in team["players"]:
+            pid = lookup(p["name"], team["tricode"])
+            if pid is None:
+                if p["played"]:
+                    unmatched.append(p["name"])
+                continue
+            people[pid] = {"name": p["name"], "team": team["tricode"], "position": p["position"], "starter": p["starter"]}
+            stats[pid] = {
+                "played": p["played"],
+                "min": f"{p['minutes']}:00" if p["played"] else "",
+                "fgm": p["fgm"], "fga": p["fga"], "fg3a": p["fg3a"], "fta": p["fta"], "pm": p["pm"],
+                **scoring_stats(
+                    p["fgm"], p["fga"], p["fg3m"], p["ftm"], p["fta"],
+                    reb=p["reb"], ast=p["ast"], stl=p["stl"], blk=p["blk"], tov=p["tov"], pf=p["pf"],
+                ),
+            }
+    if unmatched:
+        log.warning("ESPN box %s: no NBA id for %s", game["id"], ", ".join(unmatched))
+    return {"status": box["status"], "players": stats, "people": people, "source": "espn"}
+
+
 _cdn_down_until = 0.0
 
 
 def _fetch_box(game):
-    """Live box score from cdn.nba.com, or the stats API's when the CDN refuses us.
+    """Live box score from cdn.nba.com; when the CDN refuses us, the stats API's or ESPN's.
 
     After a CDN failure, skip it for ERROR_BACKOFF seconds instead of trying every game.
+    The stats API has no data for games in progress, so those go to ESPN first;
+    finished games prefer the stats API (the NBA's own numbers) and use ESPN last.
     """
     global _cdn_down_until
     if time.monotonic() >= _cdn_down_until:
@@ -477,7 +531,14 @@ def _fetch_box(game):
             return with_retry(lambda: _fetch_live_box(game["id"]))
         except Exception:
             _cdn_down_until = time.monotonic() + ERROR_BACKOFF
-    return _fetch_stats_box(game["id"], game["status"])
+    fallbacks = [lambda: _fetch_stats_box(game["id"], game["status"]), lambda: _fetch_espn_box(game)]
+    if game["status"] != FINAL:
+        fallbacks.reverse()
+    try:
+        return fallbacks[0]()
+    except Exception as first:
+        log.warning("box %s: %s; trying the other source", game["id"], describe(first))
+        return fallbacks[1]()
 
 
 def _box_key(game):
@@ -487,7 +548,8 @@ def _box_key(game):
 def _box(game, force=False):
     return cached(
         _box_key(game),
-        lambda box: FINAL_BOX_TTL if box["status"] == FINAL else LIVE_BOX_TTL,
+        # ESPN's numbers stand in only until the NBA's own can be fetched again.
+        lambda box: FINAL_BOX_TTL if box["status"] == FINAL and box.get("source") != "espn" else LIVE_BOX_TTL,
         lambda: _fetch_box(game),
         force,
     )

@@ -653,8 +653,8 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 
 | 資料 | 更新頻率 |
 | --- | --- |
-| 今天的比賽與比分 | 有比賽進行中每 15 秒，沒有時每 60 秒 |
-| 進行中比賽的 box score | 每 15 秒，一場一場依序抓（間隔 1 秒） |
+| 今天的比賽與比分 | 有比賽進行中每 30 秒，沒有時每 60 秒 |
+| 進行中比賽的 box score | 每場每 60 秒，一場一場依序抓（間隔 1 秒） |
 | 已結束比賽的 box score | 抓一次，保留 6 小時 |
 | 球員名單與本季平均 | 每 6 小時 |
 | 近 5 場（逐場數據） | 每 1 小時 |
@@ -663,6 +663,8 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 - **為什麼**：以前是有人開網頁、暫存又剛好過期時才去抓，人越多、分頁越多，請求越多，球員積分榜還會一次同時抓好幾場 box score，容易被 NBA 封鎖。現在 NBA 的請求量固定，跟有多少人在看無關
 - **訪客幾乎不會自己去問 NBA**：背景工作執行時，網頁用的暫存時間拉長到 90 秒。背景工作卡住時，過了 90 秒訪客的請求還是會自己去抓，不會一直看到舊資料
 - **失敗時**：沿用上一次成功的資料，下一輪再試（同一份資料失敗後 60 秒內不重試）
+- **頻率為什麼不更高**：cdn.nba.com 對請求太頻繁的 IP 會回 403（Access Denied），Fly.io 上就被擋過
+- **box score 的備援**：cdn.nba.com 抓不到時，進行中的比賽改用 [ESPN](https://www.espn.com/nba/scoreboard) 的單場數據（依球員姓名和球隊對應到 NBA 的球員），已結束的比賽先用 NBA stats、再用 ESPN。ESPN 的數據只暫時代用，NBA 恢復後會換回 NBA 的數字，已結算的分數也會跟著更新。ESPN 的上場時間只有整數分鐘。對不到 NBA 球員的名字會記在 log（`ESPN box ...: no NBA id for ...`），這些球員的分數會是 0
 - **只抓今天**：其他日期仍是有人看時才抓，已結束的日期保留 6 小時
 - **查看狀態**：`GET /status` 回傳最近一輪的時間、錯誤、進行中的比賽數等
 - **關閉**：啟動後端前設定環境變數 `NBA_PREFETCH=0`
@@ -707,9 +709,9 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `DELETE /admin/users/{name}` | 刪除玩家與他所有陣容 |
 | `POST /admin/users/{name}/login` | 取得玩家的金鑰（用來產生登入連結） |
 | `DELETE /admin/users/{name}/pin` | 移除玩家的 PIN 碼 |
+| `POST /admin/users/{name}/merge` | 把這位玩家合併到主帳號，body 為 `{"into": "主帳號暱稱", "dryRun": true}`；`dryRun` 為 `true` 只回傳預覽（`moved` 會搬的日期、`conflicts` 兩邊都有的日期），`false` 才真的合併並回傳合併前的備份檔名 |
 | `POST /admin/resettle/{date}` | 重新結算指定日期，回傳重算後的當日排行 |
 | `POST /admin/backup` | 立即備份 |
-| `POST /admin/users/{name}/merge` | 把這位玩家合併到主帳號，body 為 `{"into": "主帳號暱稱", "dryRun": true}`；`dryRun` 為 `true` 只回傳預覽（`moved` 會搬的日期、`conflicts` 兩邊都有的日期），`false` 才真的合併並回傳合併前的備份檔名 |
 | `GET /admin/backup/download` | 下載目前資料庫的副本 |
 
 ## 測試與建置
@@ -728,7 +730,7 @@ npm run build     # 建置正式版到 build/
   - 兩個來源都被封鎖時才會出現這個錯誤。少開幾個分頁可以讓封鎖早點解除
 - **頁面顯示「連不上後端伺服器」（舊版是 `Unexpected token 'P', "Proxy erro"... is not valid JSON`）、終端機出現 `Proxy error ... ECONNREFUSED`**：後端沒有啟動或已經停止。開發模式照上面步驟啟動後端；用固定網址時重新執行 `scripts/serve.sh --no-build`。啟動後重新整理頁面。
 - **後端回傳 502 `NBA API request failed`**：NBA 官方網站連線失敗或逾時（後端已自動重試一次）。NBA 會封鎖部分網路（例如雲端主機、某些 VPN），請換個網路再試。
-- **比賽資料沒有馬上更新**：今天的比分由背景工作每 15 秒（沒有比賽進行時 60 秒）更新一次，網頁每 30 秒重新讀取，所以最多可能晚約 45 秒。其他日期：還有比賽沒打完的暫存 60 秒、全部打完的 6 小時。重新啟動後端即可清除。用 `GET /status` 可以看背景工作是否正常
+- **比賽資料沒有馬上更新**：今天的比分由背景工作每 30 秒（沒有比賽進行時 60 秒）更新一次、box score 每 60 秒，網頁每 30 秒重新讀取，所以比分最多可能晚約 1 分鐘、球員數據約 1 分半。其他日期：還有比賽沒打完的暫存 60 秒、全部打完的 6 小時。重新啟動後端即可清除。用 `GET /status` 可以看背景工作是否正常
 - **資料庫被鎖定（`database is locked`）**：有其他程式長時間開著資料庫（例如 `sqlite3` 命令列正在交易中）。關掉那個程式即可；後端會等最多 30 秒再放棄
 - **選「今天」看到的日期比台灣早一天**：這是正常的，日期依美國當地日期計算，台灣上午到下午之間通常會差一天。
 - **球員大頭照或球隊 logo 沒顯示**：圖片直接從 NBA 的 CDN 載入，被封鎖時會自動隱藏，不影響其他資料。
