@@ -7,7 +7,7 @@ const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH'];
 const game = { id: 'g1', status: 1, statusText: '7:00 pm ET', startTimeUTC: '2026-11-26T00:00:00Z', home: true, opponent: 'NYK' };
 const emptySlot = (slot) => ({ slot, player: null, game: null, stats: null, points: 0, locked: false, hidden: false });
 
-const CAP = 148465000;
+const CAP = 120000000;
 const emptyLineup = {
   date: DATE,
   player: 'Amy',
@@ -146,8 +146,8 @@ test('shows scoring rules, my six empty slots and both leaderboards', async () =
   expect(screen.getByText('我的陣容')).toBeInTheDocument();
   expect(screen.getByText('Amy', { selector: 'strong' })).toBeInTheDocument(); // account bar
   expect(await screen.findByText('540')).toBeInTheDocument(); // overall total
-  expect(screen.getByText('$148,465,000')).toBeInTheDocument(); // cap in the rules
-  expect(screen.getByText('$148.47M')).toBeInTheDocument(); // salary left
+  expect(screen.getByText('$120,000,000')).toBeInTheDocument(); // cap in the rules
+  expect(screen.getByText('$120.00M')).toBeInTheDocument(); // salary left
   expect(screen.getAllByText('（你）')).toHaveLength(1);
 });
 
@@ -209,14 +209,14 @@ test('a new visitor joins with a nickname', async () => {
 });
 
 test('players over the remaining salary cannot be picked', async () => {
-  // $100M already spent on other slots: $48.47M left for the 6TH slot.
-  currentLineup = { ...emptyLineup, salary: { used: 100000000, cap: CAP, left: CAP - 100000000 } };
+  // $80M already spent on other slots: $40.00M left for the 6TH slot.
+  currentLineup = { ...emptyLineup, salary: { used: 80000000, cap: CAP, left: CAP - 80000000 } };
   render(<App />);
   const pickButtons = await screen.findAllByRole('button', { name: '選擇球員' });
   fireEvent.click(pickButtons[5]); // 6TH: anyone
 
   const tatum = await screen.findByText('Jayson Tatum');
-  expect(screen.getAllByText('$48.47M')).toHaveLength(2); // salary-left tile and the picker's budget
+  expect(screen.getAllByText('$40.00M')).toHaveLength(2); // salary-left tile and the picker's budget
   expect(tatum.closest('button')).toBeDisabled(); // $58.46M
   expect(screen.getByText('超出薪資')).toBeInTheDocument();
   expect(screen.getByText('Big Center').closest('button')).toBeEnabled(); // $30M

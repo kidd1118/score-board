@@ -2,9 +2,10 @@
 
 Pick one player for each of PG, SG, SF, PF, C and a sixth man from the teams
 playing on a given (US) date. Each player's fantasy points come from that
-day's box score:
+day's box score (see SCORING):
 
-    points x2, rebounds x3, assists x4, steals x5, blocks x5, turnovers x-2
+    2PT x2, 3PT x3, FT x1, defensive rebounds x2, offensive rebounds x3,
+    assists x3, steals x4, blocks x4, turnovers x-2, fouls x-2, misses x-1
 
 The six players' real salaries (salaries.json) may total at most SALARY_CAP.
 
@@ -49,19 +50,20 @@ SCORING = {
     "fg2m": 2,   # made two-pointers
     "fg3m": 3,   # made three-pointers
     "ftm": 1,    # made free throws
-    "reb": 3,
-    "ast": 4,
-    "stl": 5,
-    "blk": 5,
+    "dreb": 2,   # defensive rebounds
+    "oreb": 3,   # offensive rebounds
+    "ast": 3,
+    "stl": 4,
+    "blk": 4,
     "tov": -2,
     "pf": -2,    # personal fouls
     "miss": -1,  # missed field goals and free throws
 }
 # Bump when SCORING changes so settled totals saved under the old rules are recomputed.
-SCORING_VERSION = 3
+SCORING_VERSION = 4
 
 # Total salary a lineup may carry, using players' real salaries (salaries.json).
-SALARY_CAP = 148_465_000
+SALARY_CAP = 120_000_000
 SALARY_FILE = Path(__file__).parent / "salaries.json"
 # Players missing from salaries.json (mostly two-way and 10-day contracts) count
 # as the 2026-27 rookie minimum.
@@ -107,10 +109,13 @@ def fantasy_points(stats):
     return max(0, round(sum(stats.get(key, 0) * weight for key, weight in SCORING.items()), 1))
 
 
-def scoring_stats(fgm, fga, fg3m, ftm, fta, **counts):
-    """Turn shooting makes/attempts plus counting stats into the SCORING keys."""
+def scoring_stats(fgm, fga, fg3m, ftm, fta, oreb, dreb, **counts):
+    """Turn shooting makes/attempts plus counting stats into the SCORING keys (plus pts and reb)."""
     return {
         "pts": 2 * (fgm - fg3m) + 3 * fg3m + ftm,
+        "reb": oreb + dreb,
+        "oreb": oreb,
+        "dreb": dreb,
         "fg2m": fgm - fg3m,
         "fg3m": fg3m,
         "ftm": ftm,
@@ -336,7 +341,7 @@ def _fetch_players():
         g = lambda k: a.get(k) or 0
         raw = scoring_stats(
             g("FGM"), g("FGA"), g("FG3M"), g("FTM"), g("FTA"),
-            reb=g("REB"), ast=g("AST"), stl=g("STL"), blk=g("BLK"), tov=g("TOV"), pf=g("PF"),
+            oreb=g("OREB"), dreb=g("DREB"), ast=g("AST"), stl=g("STL"), blk=g("BLK"), tov=g("TOV"), pf=g("PF"),
         )
         avg = {k: round(v, 1) for k, v in raw.items()}
         name = f"{p.get('PLAYER_FIRST_NAME', '')} {p.get('PLAYER_LAST_NAME', '')}".strip()
@@ -378,7 +383,7 @@ def _fetch_game_logs(season):
         g = lambda k: r.get(k) or 0
         points = fantasy_points(scoring_stats(
             g("FGM"), g("FGA"), g("FG3M"), g("FTM"), g("FTA"),
-            reb=g("REB"), ast=g("AST"), stl=g("STL"), blk=g("BLK"), tov=g("TOV"), pf=g("PF"),
+            oreb=g("OREB"), dreb=g("DREB"), ast=g("AST"), stl=g("STL"), blk=g("BLK"), tov=g("TOV"), pf=g("PF"),
         ))
         logs.setdefault(r["PLAYER_ID"], []).append((r["GAME_DATE"][:10], points))
     for games in logs.values():
@@ -445,7 +450,7 @@ def _box_players(teams, played):
                     s.get("fieldGoalsMade", 0), s.get("fieldGoalsAttempted", 0),
                     s.get("threePointersMade", 0),
                     s.get("freeThrowsMade", 0), s.get("freeThrowsAttempted", 0),
-                    reb=s.get("reboundsTotal", 0), ast=s.get("assists", 0), stl=s.get("steals", 0),
+                    oreb=s.get("reboundsOffensive", 0), dreb=s.get("reboundsDefensive", 0), ast=s.get("assists", 0), stl=s.get("steals", 0),
                     blk=s.get("blocks", 0), tov=s.get("turnovers", 0), pf=s.get("foulsPersonal", 0),
                 ),
             }
@@ -507,7 +512,7 @@ def _fetch_espn_box(game):
                 "fgm": p["fgm"], "fga": p["fga"], "fg3a": p["fg3a"], "fta": p["fta"], "pm": p["pm"],
                 **scoring_stats(
                     p["fgm"], p["fga"], p["fg3m"], p["ftm"], p["fta"],
-                    reb=p["reb"], ast=p["ast"], stl=p["stl"], blk=p["blk"], tov=p["tov"], pf=p["pf"],
+                    oreb=p["oreb"], dreb=p["dreb"], ast=p["ast"], stl=p["stl"], blk=p["blk"], tov=p["tov"], pf=p["pf"],
                 ),
             }
     if unmatched:
@@ -666,7 +671,7 @@ def _slot_view(slot, pick, games_by_id, reveal, injuries, b2b=None):
             view["stats"] = stats
             view["points"] = fantasy_points(stats)
         else:
-            view["stats"] = {"played": False, "pts": 0, **{k: 0 for k in SCORING}}
+            view["stats"] = {"played": False, "pts": 0, "reb": 0, **{k: 0 for k in SCORING}}
     return view
 
 

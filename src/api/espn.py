@@ -116,7 +116,7 @@ def _number(value):
 
 def box_score(event):
     """One game's box score: {status, teams: [{tricode, players: [{name, position, starter, played,
-    minutes, fgm, fga, fg3m, fg3a, ftm, fta, reb, ast, stl, blk, tov, pf, pm}]}]}. Not cached."""
+    minutes, fgm, fga, fg3m, fg3a, ftm, fta, oreb, dreb, ast, stl, blk, tov, pf, pm}]}]}. Not cached."""
     data = json.loads(get(SUMMARY_URL.format(event)))
     state = data["header"]["competitions"][0]["status"]["type"]["state"]
     teams = []
@@ -137,7 +137,8 @@ def box_score(event):
                     "played": not a.get("didNotPlay") and bool(row) and (minutes > 0 or fga + fta > 0),
                     "minutes": minutes,
                     "fgm": fgm, "fga": fga, "fg3m": fg3m, "fg3a": fg3a, "ftm": ftm, "fta": fta,
-                    "reb": _number(row.get("rebounds")),
+                    "oreb": _number(row.get("offensiveRebounds")),
+                    "dreb": _number(row.get("defensiveRebounds")),
                     "ast": _number(row.get("assists")),
                     "stl": _number(row.get("steals")),
                     "blk": _number(row.get("blocks")),

@@ -7,6 +7,7 @@ import FantasyDashboard from './FantasyDashboard';
 import GameDetail from './GameDetail';
 import PlayerProfile from './PlayerProfile';
 import AdminPage from './AdminPage';
+import UpdateNotice from './UpdateNotice';
 import { consumeLoginLink } from './account';
 
 const PAGES = [
@@ -80,6 +81,7 @@ function App() {
           </a>
         ))}
       </nav>
+      <UpdateNotice />
       {route.page === 'games' && (
         <GamesDashboard
           date={route.date}
