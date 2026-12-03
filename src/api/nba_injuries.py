@@ -132,7 +132,7 @@ def _fetch_official():
 # ---------- ESPN ----------
 
 def _fetch_espn():
-    data = json.loads(_get(ESPN_URL))
+    data = json.loads(espn.get(ESPN_URL))
     rows = []
     for team in data.get("injuries", []):
         for item in team.get("injuries", []):

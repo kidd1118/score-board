@@ -1,13 +1,32 @@
-"""ESPN's public NBA feeds, used as a second opinion next to the NBA's own data."""
+"""ESPN's public NBA feeds, used as a second opinion next to the NBA's own data.
+
+ESPN answers 403 to a server that asks too often. So every request goes through
+get(), which counts requests, and after a 403 or 429 stops asking ESPN at all
+for BLOCK_START seconds (doubling, up to BLOCK_MAX, while it keeps refusing).
+Callers already treat ESPN as best effort and fall back to the NBA's data.
+"""
+import collections
+import datetime as dt
 import json
+import logging
+import threading
+import time
+import urllib.error
 import urllib.request
+from zoneinfo import ZoneInfo
 
 from cache import cached
+
+log = logging.getLogger("nba")
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={}"
 SUMMARY_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={}"
 REQUEST_TIMEOUT = 15
-SCHEDULE_TTL = 10 * 60
+SCHEDULE_TTL = 30 * 60  # around today, where games can still move
+PAST_SCHEDULE_TTL = 12 * 60 * 60  # days that are over don't change
+BLOCK_START = 15 * 60
+BLOCK_MAX = 2 * 60 * 60
+EASTERN = ZoneInfo("America/New_York")
 
 # ESPN abbreviations that differ from the NBA's tricodes.
 TEAMS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}
@@ -17,13 +36,59 @@ def tricode(abbreviation):
     return TEAMS.get(abbreviation, abbreviation)
 
 
+class Blocked(Exception):
+    """ESPN is refusing this server; we're leaving it alone for a while."""
+
+
+_lock = threading.Lock()
+_blocked_until = 0.0
+_block_seconds = 0
+_recent = collections.deque()  # time.monotonic() of each request in the last hour
+
+
+def _forget_old(now):
+    while _recent and _recent[0] < now - 3600:
+        _recent.popleft()
+
+
 def get(url):
+    global _blocked_until, _block_seconds
+    now = time.monotonic()
+    with _lock:
+        if now < _blocked_until:
+            raise Blocked(f"ESPN 暫時拒絕這台伺服器的連線，{int(_blocked_until - now) // 60 + 1} 分鐘後再試")
+        _recent.append(now)
+        _forget_old(now)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as res:
-        return res.read()
+    try:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as res:
+            body = res.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            with _lock:
+                _block_seconds = min(BLOCK_MAX, _block_seconds * 2 or BLOCK_START)
+                _blocked_until = time.monotonic() + _block_seconds
+                count = len(_recent)
+            log.warning(
+                "ESPN answered %s; not asking ESPN for %d minutes (%d requests in the last hour)",
+                e.code, _block_seconds // 60, count,
+            )
+            raise Blocked(f"ESPN 拒絕這台伺服器的連線（HTTP {e.code}），{_block_seconds // 60} 分鐘後再試") from e
+        raise
+    with _lock:
+        _block_seconds = 0
+    return body
 
 
-LIVE_TTL = 20
+def status():
+    """For /status: requests in the last hour, and how long ESPN is still being left alone."""
+    now = time.monotonic()
+    with _lock:
+        _forget_old(now)
+        return {"requestsLastHour": len(_recent), "blockedForSeconds": max(0, int(_blocked_until - now))}
+
+
+LIVE_TTL = 30
 GAME_STATUS = {"pre": 1, "in": 2, "post": 3}  # ESPN state -> NBA gameStatus
 
 
@@ -84,7 +149,9 @@ def _fetch_events(game_date):
 def events(game_date):
     """[{id, away, home, ...}] ESPN lists for a US Eastern date (YYYY-MM-DD); tricodes are the NBA's.
     Kept for minutes, so use it for the schedule, not for scores."""
-    return cached(("espn-schedule", game_date), lambda _: SCHEDULE_TTL, lambda: _fetch_events(game_date))
+    yesterday = (dt.datetime.now(EASTERN) - dt.timedelta(days=1)).date().isoformat()
+    ttl = PAST_SCHEDULE_TTL if game_date < yesterday else SCHEDULE_TTL
+    return cached(("espn-schedule", game_date), lambda _: ttl, lambda: _fetch_events(game_date))
 
 
 def live_events(game_date):

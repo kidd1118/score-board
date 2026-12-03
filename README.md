@@ -720,7 +720,7 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | 資料 | 更新頻率 |
 | --- | --- |
 | 今天的比賽與比分 | 有比賽進行中每 30 秒，沒有時每 60 秒 |
-| 進行中比賽的 box score | 每場每 30 秒，一場一場依序抓（間隔 1 秒）；來源是 ESPN |
+| 進行中比賽的 box score | 每場每 60 秒，一場一場依序抓（間隔 1 秒）；來源是 ESPN |
 | 已結束比賽的 box score | 抓一次，保留 6 小時 |
 | 球員名單與本季平均 | 每 6 小時 |
 | 近 5 場（逐場數據） | 每 1 小時 |
@@ -731,6 +731,11 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 - **失敗時**：沿用上一次成功的資料，下一輪再試（同一份資料失敗後 60 秒內不重試）
 - **頻率為什麼不更高**：cdn.nba.com 對請求太頻繁的 IP 會回 403（Access Denied），Fly.io 上就被擋過
 - **進行中的比賽以 ESPN 為主**：NBA 官方即時資料常比 [ESPN](https://www.espn.com/nba/scoreboard) 慢好幾分鐘，所以比賽進行中的比分、節數、時間和球員數據都用 ESPN 的（API 回傳的比賽會帶 `"liveSource": "espn"`）。ESPN 說已結束、NBA 還沒時，先以 ESPN 的結果為準；NBA 也判定結束後，換回 NBA 的數字，已結算的分數會在下次讀取時跟著更新。ESPN 抓不到時改用 NBA 的即時資料
+- **ESPN 也會擋**：ESPN 對請求太頻繁的伺服器會回 403（2026-12-03 在 Fly.io 上被擋過）。所以：
+  - 進行中比賽的 box score 每場每 60 秒才抓一次，ESPN 比分每 30 秒一次
+  - 賽程（給 B2B 標籤和改期比對用）今天前後的日期暫存 30 分鐘，已經過去的日期暫存 12 小時
+  - **一被擋就停**：收到 403 或 429 後，所有 ESPN 請求暫停 15 分鐘，期間直接改用 NBA 的資料；恢復後如果又被擋，暫停時間加倍，最長 2 小時。log 會記一行 `ESPN answered 403; not asking ESPN for N minutes (M requests in the last hour)`
+  - `GET /status` 的 `prefetch.espn` 顯示過去一小時向 ESPN 發了幾次請求（`requestsLastHour`）和還要暫停幾秒（`blockedForSeconds`）
 - **球員對應**：ESPN 的球員依姓名和球隊對應到 NBA 的球員；對不到的會記在 log（`ESPN box ...: no NBA id for ...`），這些球員的分數會是 0。ESPN 的上場時間只有整數分鐘
 - **已結束比賽的 box score**：先用 cdn.nba.com，再用 NBA stats，最後才用 ESPN；用 ESPN 時只暫存 90 秒，之後會再試著換回 NBA 的數字
 - **只抓今天**：其他日期仍是有人看時才抓，已結束的日期保留 6 小時

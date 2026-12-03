@@ -26,6 +26,7 @@ import os
 import threading
 import time
 
+import espn
 import fantasy_pricing
 import nba_fantasy
 import nba_games
@@ -36,8 +37,9 @@ from cache import describe, failures, is_cached
 # Kept low: cdn.nba.com answers 403 to an IP that asks too often.
 LIVE_INTERVAL = 30
 IDLE_INTERVAL = 60
-# Box scores of games in progress come from ESPN (see nba_fantasy._fetch_box).
-LIVE_BOX_INTERVAL = 30
+# Box scores of games in progress come from ESPN (see nba_fantasy._fetch_box),
+# one request per game each time; ESPN blocks a server that asks too often.
+LIVE_BOX_INTERVAL = 60
 PAUSE = 1.0  # between box score requests, so NBA sees a trickle, not a burst
 BACKUP_INTERVAL = 24 * 60 * 60
 # While the prefetcher keeps things fresh, a visitor only fetches if it falls behind.
@@ -65,7 +67,7 @@ def enabled():
 def status():
     # A failed fetch still serves the last good data, so a round can "succeed" on stale data;
     # these are the requests that are currently failing.
-    return {**_status, "failing": failures()}
+    return {**_status, "failing": failures(), "espn": espn.status()}
 
 
 def _refresh_round():
