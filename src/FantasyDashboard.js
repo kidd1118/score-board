@@ -128,7 +128,7 @@ const PERIODS = [
   { key: 'week', label: '本週' },
 ];
 
-function InjuryBadge({ injury }) {
+export function InjuryBadge({ injury }) {
   if (!injury) return null;
   const source = injury.source === 'NBA' ? 'NBA 官方傷兵報告' : 'ESPN';
   return (
@@ -734,7 +734,7 @@ function AccountBar({ me, token, hasPin, onLogout, onRenamed, onPinChanged, onTo
 }
 
 // Inside a clickable row: following the link must not also select the row.
-function PlayerLink({ name }) {
+export function PlayerLink({ name }) {
   return (
     <a className="player-link" href={profileHref(name)} onClick={(e) => e.stopPropagation()}>
       {name}
@@ -784,7 +784,7 @@ function DailyBoard({ board, me, viewing, onView }) {
 
 const shortDate = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
-function Badges({ ids, defs }) {
+export function Badges({ ids, defs }) {
   if (!ids?.length || !defs) return null;
   return (
     <span className="badges">

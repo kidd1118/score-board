@@ -7,6 +7,10 @@ Tables:
     price_days (date, source, computed_at)            one row per date whose prices are fixed
     prices  (date, player_id, base_salary, price, expected)
     notices (id, user_key, date, message, created_at, seen)
+    trend_entries   (week, user_key, picks, final_total, scoring_version)   週走勢 (weekly_trend.py)
+    trend_baselines (week, player_id, baseline, games)
+    trend_weeks     (week, source, computed_at)       weeks whose baselines are fixed
+    trend_games     (week, player_id, game_id, date, points, played, source)
 
 `slots` and `pick_points` are JSON. Renaming a player changes `users.key`, and
 the foreign key carries it over to every lineup.
@@ -74,6 +78,38 @@ CREATE TABLE IF NOT EXISTS notices (
     seen       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS notices_user ON notices(user_key, seen);
+CREATE TABLE IF NOT EXISTS trend_entries (
+    week            TEXT NOT NULL,
+    user_key        TEXT NOT NULL REFERENCES users(key) ON UPDATE CASCADE ON DELETE CASCADE,
+    picks           TEXT NOT NULL,
+    final_total     REAL,
+    scoring_version INTEGER,
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (week, user_key)
+);
+CREATE INDEX IF NOT EXISTS trend_entries_user ON trend_entries(user_key);
+CREATE TABLE IF NOT EXISTS trend_weeks (
+    week        TEXT PRIMARY KEY,
+    source      TEXT NOT NULL,
+    computed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS trend_baselines (
+    week      TEXT NOT NULL,
+    player_id INTEGER NOT NULL,
+    baseline  REAL NOT NULL,
+    games     INTEGER NOT NULL,
+    PRIMARY KEY (week, player_id)
+);
+CREATE TABLE IF NOT EXISTS trend_games (
+    week      TEXT NOT NULL,
+    player_id INTEGER NOT NULL,
+    game_id   TEXT NOT NULL,
+    date      TEXT NOT NULL,
+    points    REAL NOT NULL,
+    played    INTEGER NOT NULL,
+    source    TEXT NOT NULL,
+    PRIMARY KEY (week, player_id, game_id)
+);
 """
 
 # Columns added after the first release; created on databases that predate them.
@@ -406,3 +442,92 @@ def unseen_notices(conn, key):
 
 def mark_notices_seen(conn, key, ids):
     conn.executemany("UPDATE notices SET seen = 1 WHERE user_key = ? AND id = ?", [(key, i) for i in ids])
+
+
+# ---------- 週走勢 (weekly_trend.py) ----------
+
+def _trend_entry(row):
+    total = row["final_total"]
+    if total is not None and float(total).is_integer():
+        total = int(total)
+    return {"picks": json.loads(row["picks"]), "finalTotal": total, "scoringVersion": row["scoring_version"]}
+
+
+def trend_entries(conn, week):
+    """{user key: {"picks", "finalTotal", "scoringVersion"}} for one week."""
+    rows = conn.execute("SELECT * FROM trend_entries WHERE week = ?", (week,))
+    return {r["user_key"]: _trend_entry(r) for r in rows}
+
+
+def all_trend_entries(conn):
+    """{week: {user key: entry}} for every week."""
+    weeks = {}
+    for r in conn.execute("SELECT * FROM trend_entries ORDER BY week"):
+        weeks.setdefault(r["week"], {})[r["user_key"]] = _trend_entry(r)
+    return weeks
+
+
+def put_trend_picks(conn, week, key, picks):
+    conn.execute(
+        "INSERT INTO trend_entries (week, user_key, picks) VALUES (?, ?, ?)"
+        " ON CONFLICT(week, user_key) DO UPDATE SET picks = excluded.picks, final_total = NULL,"
+        " scoring_version = NULL, updated_at = datetime('now')",
+        (week, key, json.dumps(picks, ensure_ascii=False)),
+    )
+
+
+def delete_trend_entry(conn, week, key):
+    conn.execute("DELETE FROM trend_entries WHERE week = ? AND user_key = ?", (week, key))
+
+
+def settle_trend(conn, week, totals, scoring_version):
+    conn.executemany(
+        "UPDATE trend_entries SET final_total = ?, scoring_version = ?, updated_at = datetime('now')"
+        " WHERE week = ? AND user_key = ?",
+        [(total, scoring_version, week, key) for key, total in totals.items()],
+    )
+
+
+def unsettle_trend(conn, week):
+    conn.execute("UPDATE trend_entries SET final_total = NULL, scoring_version = NULL WHERE week = ?", (week,))
+    conn.execute("DELETE FROM trend_games WHERE week = ?", (week,))
+
+
+def trend_baselines(conn, week):
+    """(source, {player id: {"baseline", "games"}}) once the week's baselines are fixed, else None."""
+    day = conn.execute("SELECT source FROM trend_weeks WHERE week = ?", (week,)).fetchone()
+    if not day:
+        return None
+    rows = conn.execute("SELECT * FROM trend_baselines WHERE week = ?", (week,))
+    return day["source"], {r["player_id"]: {"baseline": r["baseline"], "games": r["games"]} for r in rows}
+
+
+def put_trend_baselines(conn, week, source, baselines):
+    """Fix the week's baselines. False if another process already did."""
+    if conn.execute("SELECT 1 FROM trend_weeks WHERE week = ?", (week,)).fetchone():
+        return False
+    conn.execute("INSERT INTO trend_weeks (week, source) VALUES (?, ?)", (week, source))
+    conn.executemany(
+        "INSERT INTO trend_baselines (week, player_id, baseline, games) VALUES (?, ?, ?, ?)",
+        [(week, pid, b["baseline"], b["games"]) for pid, b in baselines.items()],
+    )
+    return True
+
+
+def trend_games(conn, week):
+    """{player id: {game id: {"date", "points", "played", "source"}}} recorded for the week."""
+    games = {}
+    for r in conn.execute("SELECT * FROM trend_games WHERE week = ?", (week,)):
+        games.setdefault(r["player_id"], {})[r["game_id"]] = {
+            "date": r["date"], "points": r["points"], "played": bool(r["played"]), "source": r["source"],
+        }
+    return games
+
+
+def put_trend_game(conn, week, player_id, game_id, date, points, played, source):
+    conn.execute(
+        "INSERT INTO trend_games (week, player_id, game_id, date, points, played, source)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(week, player_id, game_id) DO UPDATE SET"
+        " points = excluded.points, played = excluded.played, source = excluded.source",
+        (week, player_id, game_id, date, points, int(played), source),
+    )

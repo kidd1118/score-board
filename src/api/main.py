@@ -18,6 +18,7 @@ import nba_teams
 import nba_players
 import nba_games
 import nba_fantasy
+import weekly_trend
 import prefetch
 import admin
 import store
@@ -148,6 +149,9 @@ class PinIn(BaseModel):
 class NoticesSeenIn(BaseModel):
     ids: list[int]
 
+class TrendPicksIn(BaseModel):
+    ids: list[int]
+
 
 def _nba(fetch):
     """Run an NBA-backed call; rule violations become 400, NBA failures 502."""
@@ -220,6 +224,33 @@ def get_fantasy_notices(x_fantasy_token: Optional[str] = Header(None)):
 def dismiss_fantasy_notices(body: NoticesSeenIn, x_fantasy_token: Optional[str] = Header(None)):
     key = _signed_in(x_fantasy_token)
     return nba_fantasy.dismiss_notices(key, body.ids)
+
+# 週走勢 (weekly trend). {week} is a Monday, YYYY-MM-DD.
+@app.get("/fantasy/trend/current")
+def get_trend_current():
+    return {"week": weekly_trend.current_week()}
+
+@app.get("/fantasy/trend/leaderboard")
+def get_trend_leaderboard():
+    return _nba(weekly_trend.get_leaderboard)
+
+@app.get("/fantasy/trend/{week}/pool")
+def get_trend_pool(week: str):
+    week = _check_date(week)
+    return _nba(lambda: weekly_trend.get_pool(week))
+
+@app.put("/fantasy/trend/{week}/picks")
+def save_trend_picks(week: str, body: TrendPicksIn, x_fantasy_token: Optional[str] = Header(None)):
+    week = _check_date(week)
+    key = _signed_in(x_fantasy_token)
+    return _nba(lambda: weekly_trend.save_picks(week, key, body.ids))
+
+# Everyone's picks show once the week locks; before that only your own.
+@app.get("/fantasy/trend/{week}")
+def get_trend_week(week: str, x_fantasy_token: Optional[str] = Header(None)):
+    week = _check_date(week)
+    key = nba_fantasy.user_for_token(x_fantasy_token)
+    return _nba(lambda: weekly_trend.get_week(week, key))
 
 @app.get("/fantasy/salary")
 def get_fantasy_salary():

@@ -2063,3 +2063,180 @@ body {
   color: var(--text);
   cursor: pointer;
 }
+
+/* ---------- 週走勢 ---------- */
+.trend-range {
+  font-weight: 600;
+  padding: 0 8px;
+}
+
+.trend-change {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
+}
+
+.trend-up,
+.trend-down {
+  color: var(--text);
+}
+
+.trend-flat {
+  color: var(--muted);
+}
+
+.trend-status {
+  margin: 12px 0;
+}
+
+.trend-editor h3,
+.trend h3 {
+  margin: 16px 0 8px;
+}
+
+.trend-draft {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.trend-draft li {
+  padding: 4px 0;
+}
+
+.trend-save {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.trend-editor input[type='search'] {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.trend-pool {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 480px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.trend-pool button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.trend-pool button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.trend-pool button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.trend-reason {
+  display: block;
+}
+
+.trend-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.trend-pick {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.trend-pick header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.trend-pick header .trend-change {
+  margin-left: auto;
+}
+
+.trend-games {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.trend-live {
+  margin-left: 6px;
+  color: var(--live);
+  font-size: 0.8rem;
+}
+
+.trend-summary span {
+  display: inline-block;
+  margin-right: 10px;
+}
+
+.form-chart {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.form-chart svg {
+  flex: none;
+  overflow: visible;
+}
+
+.form-zero {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.form-up {
+  fill: var(--win);
+}
+
+.form-down {
+  fill: var(--loss);
+}
+
+.form-hit {
+  fill: transparent;
+}
+
+.form-bar:hover .form-hit {
+  fill: var(--border);
+  opacity: 0.4;
+}
+
+.form-caption {
+  font-size: 0.75rem;
+}
+
+.trend-matchups {
+  display: block;
+}

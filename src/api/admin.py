@@ -169,5 +169,11 @@ def merge_users(source, target, dry_run=False):
             " AND date NOT IN (SELECT date FROM lineups WHERE user_key = ?)",
             (target, source, target),
         )
+        # 週走勢 entries move the same way: on a week both played, the main account's stays.
+        conn.execute(
+            "UPDATE trend_entries SET user_key = ? WHERE user_key = ?"
+            " AND week NOT IN (SELECT week FROM trend_entries WHERE user_key = ?)",
+            (target, source, target),
+        )
         store.delete_user(conn, source)  # cascades to the dropped lineups
     return {**plan, "dryRun": False, "backup": backup}

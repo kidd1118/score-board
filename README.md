@@ -456,6 +456,9 @@ cd src/api
 | `lineups` | `date`、`user_key`、`slots`（6 個位置的球員，JSON；每位含選入時的價格 `salary`、真實薪水 `baseSalary`，系統換上的有 `auto`）、`final_total`（結算積分）、`scoring_version`、`pick_points`（結算時每位球員的積分，JSON，給成就徽章用）、`updated_at` |
 | `price_days` | 已固定價格的日期：`date`、`source`（`games` 或 `fallback`）、`computed_at` |
 | `prices` | 每天每位球員的價格：`date`、`player_id`、`base_salary`（真實薪水）、`price`（遊戲價格）、`expected`（預期積分） |
+| `trend_entries` | 週走勢的選擇：`week`（週一日期）、`user_key`、`picks`（3 位球員，JSON）、`final_total`（結算分數）、`scoring_version` |
+| `trend_weeks`、`trend_baselines` | 已固定基準的週，和每位被選球員的本季平均 `baseline`、場數 `games` |
+| `trend_games` | 被選球員本週每場的積分：`week`、`player_id`、`game_id`、`date`、`points`、`played`、`source` |
 | `notices` | 給個別玩家的通知（例如身價調整後被自動換人）：`user_key`、`date`、`message`、`seen` |
 
 - **同時寫入很安全**：每次寫入（加入、改暱稱、存陣容、結算）都在一個交易裡完成，多位玩家同時操作，或開發模式和固定網址模式兩個後端同時跑，都不會互相覆蓋
@@ -505,6 +508,60 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 - 兩個帳號同一天都有陣容時，保留主帳號的、捨棄另一個的；預覽會列出這些日子和兩邊的分數
 - 合併後被併掉的帳號會刪除，它的金鑰、登入連結和 PIN 碼都失效；主帳號的暱稱、金鑰和 PIN 碼不變
 - 合併前會自動備份一份資料庫（出現在備份清單），合併錯了可以用它還原
+
+## 週走勢
+
+和 Daily Fantasy 分開的另一種玩法：比的是球員「這一週的狀況比平常好多少」。一週只要選一次，網址是 `#/trend`（本週）或 `#/trend/<週一日期>`，例如 `#/trend/2026-12-07`。暱稱和金鑰跟 Daily Fantasy 共用，先在 Daily Fantasy 加入遊戲就能玩。
+
+### 玩法
+
+- 一週是**美國東部時間週一到週日**，以週一的日期表示
+- 這週第一場比賽開打前，選 **3 位球員**，沒有薪資、位置、球隊限制；開打前可以隨時更改，開打後鎖定
+- 不能選的球員：
+  - 週一之前本季打不到 **5 場**（新秀、傷癒歸隊、季初）
+  - 傷兵報告上 **Out 或整季報銷**（以他本週第一場比賽那天為準）
+  - 傷兵資料兩個來源都抓不到時，暫停選人
+- 鎖定前，別人看不到你選了誰；鎖定後所有人的選擇和每位球員被選幾次都會公開
+- 這週沒有例行賽（例如例行賽結束後）就不開放
+- 選人名單上每位球員會顯示：本季平均（場數）、本週的對手和主客場（例如 `12/7 @IND · 12/10 vs CLE`，`@` 是客場、`vs` 是主場）、近 5 場與本季平均的差（長條圖，往上藍色是比平均好、往下橘色是比平均差，滑鼠移上去看數字）；鎖定後「我的球員」卡片也有同樣的長條圖，會包含本週已打完的比賽
+
+### 計算方式
+
+```
+狀況變化 = 本週有上場場次的平均積分 − 本季平均
+你的分數 = 三位球員的狀況變化相加（可正可負）
+```
+
+- **本季平均**：週一之前本季**所有**比賽的平均積分，鎖定後固定，整週不變
+- **沒上場的場次不計**（球員可能突然受傷，不扣分）；整週都沒上場算 0
+- 積分規則和 Daily Fantasy 相同；每位球員的變化取到小數點後一位再相加
+
+**例子**：某球員週一前打了 20 場、共 800 分，本季平均 40.0。本週打 3 場：52、38、47 分，平均 45.7，狀況變化 = 45.7 − 40.0 = **+5.7**。另一位本季平均 30.0，本週一場沒上場、另兩場 20 和 35 分，平均 27.5，變化 **−2.5**。第三位整週沒上場，變化 **0**。總分 = 5.7 − 2.5 + 0 = **+3.2**。
+
+### 更新與結算
+
+- 週中每打完一場就更新（分數標示「暫定」），進行中的比賽也會先算進去
+- 本週所有例行賽都打完後結算；最晚下週二美東 6:00 結算，還沒打完的比賽不算
+- 後端在每場比賽結束時，把被選球員的積分存進資料庫，結算只用資料庫的紀錄，不需要再抓 NBA 資料
+
+### 排行榜與徽章
+
+- **本週排行**：鎖定後依總分排名，同分並列
+- **週走勢總排行**：只算已結算的週，依每週分數加總排名，也列出週數、週冠軍次數和最佳一週
+- 徽章（跟 Daily Fantasy 的徽章分開）：
+  - 🏆 **週冠軍**：當週第一名（當週至少兩人參加，同分都算）
+  - 📈 **連續正分**：連續 3 週分數大於 0（中間有一週沒參加就重新算）
+  - 🚀 **單週 +30**：單週 +30 分以上
+
+### 資料來源與維護
+
+- **賽程**：NBA 的整季賽程（`ScheduleLeagueV2`，一次抓整季，暫存 6 小時）；抓不到時改成一天一天問
+- **本季平均**：NBA 的逐場比賽紀錄（`PlayerGameLogs`）。鎖定後，等 NBA 的紀錄有了週日的比賽才固定（最晚週三），抓不到時稍後重試，不會存成 0
+- **本週每場積分**：比賽結束時的 box score；如果當時只拿得到 ESPN 的數字，之後會換成 NBA 的
+- 背景程式每輪會處理本週和上週；有人打開那週的頁面時也會處理
+- 積分規則改版後，已結算的週會在下次處理時重新存每場積分、重新結算
+- 環境變數 `FANTASY_TREND=0` 關閉週走勢
+- 程式在 `src/api/weekly_trend.py` 和 `src/WeeklyTrend.js`
 
 ## 需求
 
@@ -776,6 +833,11 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `GET /games/{date}/{game_id}` | 單場比賽的完整數據，每位球員含積分與 `pickedBy`；找不到比賽回傳 404 |
 | `GET /fantasy/me/notices` | 自己還沒看過的通知（需 `X-Fantasy-Token`），回傳 `{notices: [{id, date, message, createdAt}]}` |
 | `POST /fantasy/me/notices/seen` | 把通知標成已看過（需 `X-Fantasy-Token`），body 為 `{"ids": [1, 2]}` |
+| `GET /fantasy/trend/current` | 週走勢本週的週一日期 `{week}` |
+| `GET /fantasy/trend/{week}` | 週走勢那一週的狀態（`open`、`locked`、`firstTip`、`settled`）、排行 `entries`、每位球員被選次數 `owners`，帶 `X-Fantasy-Token` 時含自己的選擇 `mine`；鎖定前別人的選擇不公開 |
+| `GET /fantasy/trend/{week}/pool` | 那一週可選的球員：本季平均 `baseline`（場數 `baselineGames`）、本週場數、本週對手 `matchups`（`date`、`opponent`、`home` 主場與否）、近 5 場與本季平均的差 `recent`、傷兵狀態、`eligible` 與不能選的原因 `reason` |
+| `PUT /fantasy/trend/{week}/picks` | 儲存自己的選擇（需 `X-Fantasy-Token`），body 為 `{"ids": [球員ID, ...]}`，最多 3 位；違反規則回傳 400 |
+| `GET /fantasy/trend/leaderboard` | 週走勢總排行（只算已結算的週）與徽章 |
 | `GET /fantasy/salary` | 薪資上限、薪資資料的球季與未列名球員的薪資 |
 | `GET /fantasy/history/{name}` | 指定玩家所有有陣容的日期、積分與名次 |
 | `GET /admin/overview` | 管理頁：預先抓取狀態、資料庫大小與筆數、備份清單（以下 `/admin/` 都需要 `X-Admin-Password` 標頭） |

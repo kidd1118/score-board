@@ -31,6 +31,7 @@ import fantasy_pricing
 import nba_fantasy
 import nba_games
 import nba_injuries
+import weekly_trend
 import store
 from cache import describe, failures, is_cached
 
@@ -104,6 +105,13 @@ def _refresh_round():
             fantasy_pricing.ensure(day)
         except Exception as e:
             log.warning("fixing prices for %s failed: %s", day, describe(e))
+    # 週走勢: fix baselines, store finished games, settle (this week and last).
+    week = weekly_trend.current_week()
+    for w in (week, (dt.date.fromisoformat(week) - dt.timedelta(days=7)).isoformat()):
+        try:
+            weekly_trend.tick(w)
+        except Exception as e:
+            log.warning("週走勢 %s failed: %s", w, describe(e))
     if any(g["status"] == nba_fantasy.SCHEDULED for g in games):
         nba_injuries.statuses_for(date)
 
