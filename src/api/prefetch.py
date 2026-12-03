@@ -12,6 +12,7 @@ Here one background thread refreshes, one request at a time:
   games once
 - players and season averages, game logs and the injury report when their
   cache runs out
+- tomorrow's fantasy prices, once tonight's games are final (fantasy_pricing)
 
 The page-facing cache lifetimes are raised while it runs, so visitors are
 served from memory instead of triggering requests themselves. It also backs up
@@ -19,11 +20,13 @@ the fantasy database once a day.
 
 Set NBA_PREFETCH=0 to turn it off.
 """
+import datetime as dt
 import logging
 import os
 import threading
 import time
 
+import fantasy_pricing
 import nba_fantasy
 import nba_games
 import nba_injuries
@@ -92,6 +95,13 @@ def _refresh_round():
     # These refetch only when their own cache has run out.
     nba_fantasy._players()
     nba_fantasy._game_logs(date)
+    # Fix tomorrow's prices once tonight's games are final (and today's, if that was missed).
+    tomorrow = (dt.date.fromisoformat(date) + dt.timedelta(days=1)).isoformat()
+    for day in (date, tomorrow):
+        try:
+            fantasy_pricing.ensure(day)
+        except Exception as e:
+            log.warning("fixing prices for %s failed: %s", day, describe(e))
     if any(g["status"] == nba_fantasy.SCHEDULED for g in games):
         nba_injuries.statuses_for(date)
 

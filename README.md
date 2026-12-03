@@ -78,7 +78,7 @@ NBA 資料儀表板，包含四個頁面：
 
 ### 薪資上限
 
-6 位球員的**真實薪水**加總不能超過 **$120,000,000**。例如：
+6 位球員的**遊戲價格**加總不能超過 **$120,000,000**。遊戲價格以球員的真實薪水為準，打得比薪水好的球員會再加上「身價調整」（見下面「身價調整」）。例如：
 
 | 球員 | 2026-27 薪水 |
 | --- | --- |
@@ -105,11 +105,49 @@ NBA 資料儀表板，包含四個頁面：
 
 #### 細節
 
-- 薪水在**選入時就記下**，之後薪資資料更新也不影響已選的球員
+- 價格在**選入時就記下**，之後薪資資料更新也不影響已選的球員；唯一的例外是預選的日子在價格固定時重新計價（見「身價調整」）
 - 不在合約名單上的球員（多半是雙向合約、10 天短約）以新秀底薪 $1,357,763 計，名單上標示 `*`
 - 查看別人的陣容時看得到對方已用的薪資總額，但還沒開賽的球員仍不公開
 - 加入或下調薪資上限之前存下的陣容若已超過上限，仍會保留，但只能做讓薪資變少的更動（換成更便宜的球員或移除）
 - 上限金額定義在 `src/api/nba_fantasy.py` 的 `SALARY_CAP`，新秀底薪是 `UNLISTED_SALARY`；修改後重新啟動後端即可
+
+#### 身價調整
+
+真實薪水是簽約時決定的，跟這季的表現無關，所以新秀合約、底薪合約裡打得好的球員以前是每個人都選的答案。從 2026-12-04 起，球員的遊戲價格是：
+
+```
+遊戲價格 = max(真實薪水, $600,000 × 預期積分)，最高 $45,000,000，取到 $10,000
+預期積分 = 50% × 近 10 場平均 + 50% × 本季平均（只用那天之前的比賽；本季少於 5 場就用真實薪水）
+```
+
+- **真實薪水是下限**：價格只會往上調，不會比合約便宜。Jokić、Dončić 這類頂薪球員通常維持真實薪水
+- **跟被選次數無關**：只看球員自己的表現
+- **例子**（2026-12-04）：LeBron James 真實薪水 $3,876,529，預期 42.2 分 → $600,000 × 42.2 = **$25.32M**；Victor Wembanyama $16.87M，預期 71.8 分 → **$43.08M**
+- **畫面**：名單和陣容卡片顯示「真實薪水 ▲調整」，例如 `$3.88M ▲$21.44M`，游標移上去會看到完整算式；扣薪資、性價比排序、「只顯示薪資內」都用遊戲價格
+
+**每天一份價格表，前一天比賽打完後固定**
+
+- D 日的價格在 D 日前一天**所有比賽都結束**、NBA 的比賽紀錄也更新了之後算一次，存進資料庫，之後不再改。換算台灣時間大約是 D 日中午前後，離 D 日開賽還有將近一天
+- 背景程式每輪會檢查今天和明天的價格是否該固定；有人打開那天的名單時也會檢查，所以背景程式沒在跑也不會漏
+- 價格固定前，那天是**暫定價格**：用目前最新的資料算，選人名單上方會標示「暫定」
+- 比賽紀錄一直抓不到時，等到那天第一場比賽開打，改用最近一份價格表固定（記為 `fallback`）
+
+**預選的陣容會重新計價**
+
+可以先排好之後幾天的陣容，但那時用的是暫定價格。D 日價格固定時，D 日每份陣容裡還沒開賽的球員都改用正式價格：
+
+1. 總薪資仍在上限內：只更新價格，不換人
+2. 超過上限：從**漲最多**的球員開始，一位一位換掉，直到回到上限內。替補是同位置、當天有比賽、不在陣容裡、不是 Out、剩餘薪資內**預期積分最高**的球員；找不到就把那個位置清空
+3. 被換人的玩家下次打開 Fantasy 頁會看到通知（例如「12/05 的陣容：LeBron James 身價調整後漲了 $21.44M，總薪資超過上限，已自動換成 ○○○」），陣容卡片上也會標示「系統因身價調整自動換人」。比賽開始前還可以自己再換
+
+每份陣容最多只會被這樣處理一次（只處理固定那天的陣容）。換人前會先備份資料庫。
+
+**設定與維護**（程式在 `src/api/fantasy_pricing.py`）
+
+- 公式的數字：`PRICE_PER_POINT`、`PRICE_CEILING`、`PRICE_STEP`、`RECENT_GAMES`、`RECENT_WEIGHT`、`MIN_GAMES`。改了只影響之後才固定的日子
+- 環境變數 `FANTASY_PRICING=0` 關閉身價調整（所有價格回到真實薪水）；`FANTASY_PRICING_START` 改開始日期（預設 `2026-12-04`），之前的日子一律用真實薪水
+- 查某天的價格表：`sqlite3 src/api/data/fantasy.db "SELECT * FROM price_days"`、`"SELECT * FROM prices WHERE date = '2026-12-05' AND price > base_salary"`
+- 要讓某天重新計算（例如資料有誤），在那天開賽前刪掉它的價格：`DELETE FROM prices WHERE date = ?; DELETE FROM price_days WHERE date = ?;`，下次有人打開那天就會重算
 
 #### 薪資資料
 
@@ -415,7 +453,10 @@ cd src/api
 | 資料表 | 內容 |
 | --- | --- |
 | `users` | `key`（小寫的暱稱）、`name`（顯示的暱稱）、`token`（金鑰）、`pin_hash`（PIN 碼的雜湊值）、`pin_failures`、`pin_locked_until`（連錯鎖定） |
-| `lineups` | `date`、`user_key`、`slots`（6 個位置的球員，JSON）、`final_total`（結算積分）、`scoring_version`、`pick_points`（結算時每位球員的積分，JSON，給成就徽章用）、`updated_at` |
+| `lineups` | `date`、`user_key`、`slots`（6 個位置的球員，JSON；每位含選入時的價格 `salary`、真實薪水 `baseSalary`，系統換上的有 `auto`）、`final_total`（結算積分）、`scoring_version`、`pick_points`（結算時每位球員的積分，JSON，給成就徽章用）、`updated_at` |
+| `price_days` | 已固定價格的日期：`date`、`source`（`games` 或 `fallback`）、`computed_at` |
+| `prices` | 每天每位球員的價格：`date`、`player_id`、`base_salary`（真實薪水）、`price`（遊戲價格）、`expected`（預期積分） |
+| `notices` | 給個別玩家的通知（例如身價調整後被自動換人）：`user_key`、`date`、`message`、`seen` |
 
 - **同時寫入很安全**：每次寫入（加入、改暱稱、存陣容、結算）都在一個交易裡完成，多位玩家同時操作，或開發模式和固定網址模式兩個後端同時跑，都不會互相覆蓋
 - **從舊版升級**：第一次啟動時，如果有舊的 `fantasy.json`，會自動匯入資料庫，原檔改名為 `fantasy.json.imported` 留作備份
@@ -721,13 +762,15 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `PATCH /fantasy/me` | 更改自己的暱稱（需 `X-Fantasy-Token`），body 為 `{"name": "新暱稱"}`；暱稱已被使用回傳 409、格式不符回傳 400 |
 | `GET /fantasy/{date}/lineup/{name}` | 指定玩家當天的陣容與積分；不是本人（沒帶正確金鑰）時，未開賽的球員會隱藏 |
 | `PUT /fantasy/{date}/lineup` | 儲存自己的陣容（需 `X-Fantasy-Token`），body 為 `{"slots": {"PG": 球員ID, ..., "6TH": null}}`；違反規則（含超過薪資上限）回傳 400 |
-| `GET /fantasy/{date}/pool` | 當天可選的球員名單（含可打的位置、本季平均、近 5 場 `recent`、薪水與傷兵狀態 `injury`；`injuryReport` 為官方報告的更新時間） |
+| `GET /fantasy/{date}/pool` | 當天可選的球員名單（含可打的位置、本季平均、近 5 場 `recent`、傷兵狀態 `injury`；`salary` 是遊戲價格、`baseSalary` 真實薪水、`adjustment` 身價調整；`pricing` 為 `fixed`（已固定）、`provisional`（暫定）或 `off`；`injuryReport` 為官方報告的更新時間） |
 | `POST /fantasy/{date}/lineup/auto` | 一鍵最佳陣容（需 `X-Fantasy-Token`）：依本季平均在薪資上限內排出最佳組合並儲存，回傳陣容與預估積分 `projected` |
 | `GET /fantasy/{date}/leaderboard` | 當日排行榜 |
 | `GET /fantasy/{date}/top` | 當日所有出賽球員的積分前 10 名（含數據、對手與 `pickedBy` 選了該球員的玩家） |
 | `GET /fantasy/leaderboard` | 總排行榜（只計已結算的日子），每位玩家含 `badges`；加上 `?period=week&date=YYYY-MM-DD` 或 `period=month` 只算那一週／那個月 |
 | `GET /fantasy/{date}/game-leaders` | 當天每場已開賽比賽中，兩隊各自 Fantasy 積分最高的球員 |
 | `GET /games/{date}/{game_id}` | 單場比賽的完整數據，每位球員含積分與 `pickedBy`；找不到比賽回傳 404 |
+| `GET /fantasy/me/notices` | 自己還沒看過的通知（需 `X-Fantasy-Token`），回傳 `{notices: [{id, date, message, createdAt}]}` |
+| `POST /fantasy/me/notices/seen` | 把通知標成已看過（需 `X-Fantasy-Token`），body 為 `{"ids": [1, 2]}` |
 | `GET /fantasy/salary` | 薪資上限、薪資資料的球季與未列名球員的薪資 |
 | `GET /fantasy/history/{name}` | 指定玩家所有有陣容的日期、積分與名次 |
 | `GET /admin/overview` | 管理頁：預先抓取狀態、資料庫大小與筆數、備份清單（以下 `/admin/` 都需要 `X-Admin-Password` 標頭） |

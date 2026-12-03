@@ -33,6 +33,7 @@ from nba_api.live.nba.endpoints import boxscore
 from nba_api.stats.endpoints import boxscoretraditionalv3, leaguedashplayerstats, playergamelogs, playerindex
 
 import espn
+import fantasy_pricing
 import nba_games
 import nba_injuries
 import store
@@ -614,7 +615,25 @@ def _games_by_team(date):
 # ---------- API ----------
 
 def get_pool(date):
-    """Players whose team plays on `date`, best average fantasy points first."""
+    """Players whose team plays on `date`, best average fantasy points first.
+
+    `salary` is the game price for `date` (fantasy_pricing), `baseSalary` the
+    real salary and `adjustment` the difference; `pricing` says whether the
+    date's prices are fixed yet.
+    """
+    pool = _base_pool(date)
+    status, table = fantasy_pricing.prices_for(date)
+    players = []
+    for p in pool["players"]:
+        row = table.get(p["id"])
+        base = row["baseSalary"] if row else p["salary"]
+        cost = row["price"] if row else p["salary"]
+        players.append({**p, "salary": cost, "baseSalary": base, "adjustment": cost - base})
+    return {**pool, "players": players, "pricing": status}
+
+
+def _base_pool(date):
+    """get_pool() at real salaries."""
     by_team = _games_by_team(date)
     upcoming = any(g["status"] == SCHEDULED for g in by_team.values())
     injuries = nba_injuries.statuses_for(date) if upcoming else None
@@ -660,7 +679,12 @@ def _slot_view(slot, pick, games_by_id, reveal, injuries, b2b=None):
         return {**empty, "hidden": True}
     view = {
         **empty,
-        "player": {**{k: pick[k] for k in ("id", "name", "team", "position")}, "salary": _pick_salary(pick)},
+        "player": {
+            **{k: pick[k] for k in ("id", "name", "team", "position")},
+            "salary": _pick_salary(pick),
+            "baseSalary": pick.get("baseSalary", _pick_salary(pick)),
+        },
+        "auto": bool(pick.get("auto")),
         "game": _game_view(game, pick["teamId"], b2b) if game else None,
         "locked": locked,
         "injury": injuries.get(pick["name"], pick["team"]) if injuries and not locked else None,
@@ -756,6 +780,7 @@ def save_lineup(date, key, picks):
                 "position": player["position"],
                 "gameId": player["game"]["id"],
                 "salary": player["salary"],
+                "baseSalary": player["baseSalary"],
             }
         old_salary = sum(_pick_salary(p) for p in current.values())
         new_salary = sum(_pick_salary(p) for p in new_slots.values())
@@ -1221,3 +1246,17 @@ def find_user_name(key):
     with store.reading() as conn:
         user = store.get_user(conn, key)
     return user["name"] if user else key
+
+
+# ---------- notices ----------
+
+def get_notices(key):
+    """Messages for `key` they haven't dismissed (e.g. a player swapped after a price change)."""
+    with store.reading() as conn:
+        return {"notices": store.unseen_notices(conn, key)}
+
+
+def dismiss_notices(key, ids):
+    with store.writing() as conn:
+        store.mark_notices_seen(conn, key, ids)
+    return get_notices(key)

@@ -54,6 +54,59 @@ export function money(amount) {
 
 const fullMoney = (amount) => `$${amount.toLocaleString('en-US')}`;
 
+/** A game price: the real salary, plus the raise when the player's play is worth more. */
+function Price({ salary, baseSalary, listed = true }) {
+  const raise = baseSalary != null ? salary - baseSalary : 0;
+  const unlisted = listed ? '' : '（未列入合約名單，以新秀底薪計）';
+  if (raise <= 0) {
+    return (
+      <span title={`${fullMoney(salary)}${unlisted}`}>
+        {money(salary)}
+        {!listed && '*'}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="price"
+      title={`真實薪水 ${fullMoney(baseSalary)}${unlisted} + 身價調整 ${fullMoney(raise)} = ${fullMoney(salary)}`}
+    >
+      {money(baseSalary)}
+      {!listed && '*'} <span className="price-raise">▲{money(raise)}</span>
+    </span>
+  );
+}
+
+/** Messages from the server for this player, e.g. a pick swapped after a price change. */
+function Notices({ token }) {
+  const [notices, setNotices] = useState([]);
+  useEffect(() => {
+    if (!token) {
+      setNotices([]);
+      return;
+    }
+    request('/fantasy/me/notices', { token })
+      .then((body) => setNotices(Array.isArray(body?.notices) ? body.notices : []))
+      .catch(() => {});
+  }, [token]);
+  if (notices.length === 0) return null;
+  const dismiss = () => {
+    const ids = notices.map((n) => n.id);
+    setNotices([]);
+    request('/fantasy/me/notices/seen', { method: 'POST', token, ...jsonBody({ ids }) }).catch(() => {});
+  };
+  return (
+    <section className="player-notices" role="status" aria-label="給你的通知">
+      <ul>
+        {notices.map((n) => (
+          <li key={n.id}>{n.message}</li>
+        ))}
+      </ul>
+      <button onClick={dismiss}>知道了</button>
+    </section>
+  );
+}
+
 // Severity drives the badge color; the label always says the status in words.
 const INJURY_SEVERITY = {
   OFS: 'critical',
@@ -181,9 +234,10 @@ function SlotCard({ slot, active, editable, onPick, onRemove }) {
           </div>
           {slot.injury?.reason && <div className="meta injury-reason">{slot.injury.reason}</div>}
           <div className="meta">
-            {player.team} · {player.position} · <span title={fullMoney(player.salary)}>{money(player.salary)}</span> ·{' '}
+            {player.team} · {player.position} · <Price salary={player.salary} baseSalary={player.baseSalary} /> ·{' '}
             {gameLabel(game)} <B2BBadge game={game} />
           </div>
+          {slot.auto && <div className="meta auto-swap">系統因身價調整自動換人</div>}
           {stats &&
             (stats.played ? (
               <div className="slot-stats">{statLine(stats)}</div>
@@ -269,6 +323,11 @@ function PlayerPicker({ slot, pool, pickedIds, budget, saving, onChoose, onClose
           隱藏 Out 球員
         </label>
       </div>
+      {pool.pricing === 'provisional' && (
+        <p className="meta pricing-note">
+          這天的價格是<strong>暫定</strong>的：前一天比賽全部結束後才會固定。固定後如果有球員漲價，讓總薪資超過上限，系統會把漲價的球員換成薪資內預期積分最高的人，並通知你
+        </p>
+      )}
       <p className="meta">
         這個位置最多可用 <strong title={fullMoney(budget)}>{money(budget)}</strong> · {candidates.length} 位球員
         {candidates.length > MAX_POOL_ROWS && `，顯示前 ${MAX_POOL_ROWS} 位`}
@@ -294,10 +353,7 @@ function PlayerPicker({ slot, pool, pickedIds, budget, saving, onChoose, onClose
                   <RecentForm player={p} />
                 </span>
                 <span className="pick-side">
-                  <span title={`${fullMoney(p.salary)}${p.salaryListed ? '' : '（未列入合約名單，以新秀底薪計）'}`}>
-                    {money(p.salary)}
-                    {!p.salaryListed && '*'}
-                  </span>
+                  <Price salary={p.salary} baseSalary={p.baseSalary} listed={p.salaryListed} />
                   <span>
                     {p.locked ? '已開賽' : picked ? '已在陣容' : tooExpensive ? '超出薪資' : <strong>{p.avgPoints} 分</strong>}
                   </span>
@@ -1255,6 +1311,7 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
                 </div>
               )}
               {notice && <p className="notice">{notice}</p>}
+              {mine && <Notices token={token} />}
               {mine && !lineup.final && (
                 <LineupAlerts lineup={lineup} gamesLeft={top ? top.games - top.started : 0} now={now} />
               )}

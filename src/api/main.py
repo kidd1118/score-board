@@ -145,6 +145,9 @@ class PinIn(BaseModel):
     # empty removes the PIN
     pin: str
 
+class NoticesSeenIn(BaseModel):
+    ids: list[int]
+
 
 def _nba(fetch):
     """Run an NBA-backed call; rule violations become 400, NBA failures 502."""
@@ -207,6 +210,16 @@ def reset_fantasy_token(x_fantasy_token: Optional[str] = Header(None)):
 def rename_fantasy_me(user: UserIn, x_fantasy_token: Optional[str] = Header(None)):
     key = _signed_in(x_fantasy_token)
     return _nba(lambda: nba_fantasy.rename(key, user.name))
+
+@app.get("/fantasy/me/notices")
+def get_fantasy_notices(x_fantasy_token: Optional[str] = Header(None)):
+    key = _signed_in(x_fantasy_token)
+    return nba_fantasy.get_notices(key)
+
+@app.post("/fantasy/me/notices/seen")
+def dismiss_fantasy_notices(body: NoticesSeenIn, x_fantasy_token: Optional[str] = Header(None)):
+    key = _signed_in(x_fantasy_token)
+    return nba_fantasy.dismiss_notices(key, body.ids)
 
 @app.get("/fantasy/salary")
 def get_fantasy_salary():

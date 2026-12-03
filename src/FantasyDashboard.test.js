@@ -105,6 +105,8 @@ function respond(url, options = {}) {
     return name === 'Bob' ? [409, { detail: '「Bob」已經有人使用' }] : { name };
   }
   if (url === '/fantasy/me') return token === TOKEN ? { name: 'Amy' } : [401, { detail: 'bad token' }];
+  if (url === '/fantasy/me/notices') return { notices: currentNotices };
+  if (url === '/fantasy/me/notices/seen') return { notices: [] };
   if (url === '/fantasy/users') return { name: JSON.parse(options.body).name, token: TOKEN };
   if (url === '/fantasy/leaderboard') return overall;
   if (url.startsWith('/fantasy/leaderboard?')) return weekly;
@@ -112,7 +114,7 @@ function respond(url, options = {}) {
   if (url === '/fantasy/salary') return { cap: CAP, season: '2026-27', unlisted: 1357763 };
   if (url.startsWith('/fantasy/history/')) return { history: [] };
   if (url.endsWith('/leaderboard')) return daily;
-  if (url.endsWith('/pool')) return pool;
+  if (url.endsWith('/pool')) return currentPool;
   if (url.endsWith('/top')) return top;
   if (options.method === 'PUT') return token === TOKEN ? savedLineup : [401, { detail: 'no token' }];
   if (url.endsWith('/lineup/Bob')) return bobLineup;
@@ -120,9 +122,13 @@ function respond(url, options = {}) {
 }
 
 let currentLineup;
+let currentPool;
+let currentNotices;
 
 beforeEach(() => {
   currentLineup = emptyLineup;
+  currentPool = pool;
+  currentNotices = [];
   global.fetch = jest.fn((url, options) => {
     const result = respond(url, options);
     const [status, body] = Array.isArray(result) ? result : [200, result];
@@ -329,4 +335,28 @@ test('the overall board switches to this week and shows badges', async () => {
   expect(await screen.findByText('本週排行榜')).toBeInTheDocument();
   expect(await screen.findByText(/11\/23 – 11\/29/)).toBeInTheDocument();
   expect(screen.getByText('Amy', { selector: '.overall .player-link' })).toBeInTheDocument();
+});
+
+test('raised prices show the real salary and the raise, and provisional days say so', async () => {
+  currentPool = {
+    ...pool,
+    pricing: 'provisional',
+    players: pool.players.map((p) => (p.id === 3 ? { ...p, baseSalary: 8000000, salary: 30000000, adjustment: 22000000 } : p)),
+  };
+  render(<App />);
+  const pickButtons = await screen.findAllByRole('button', { name: '選擇球員' });
+  fireEvent.click(pickButtons[4]); // C
+  expect(await screen.findByText('▲$22.00M')).toBeInTheDocument();
+  expect(screen.getByText('$8.00M')).toBeInTheDocument();
+  expect(screen.getByText('暫定')).toBeInTheDocument();
+});
+
+test('notices about swapped players show until dismissed', async () => {
+  currentNotices = [{ id: 7, date: DATE, message: '陣容：A 漲價，已自動換成 B', createdAt: '' }];
+  render(<App />);
+  expect(await screen.findByText('陣容：A 漲價，已自動換成 B')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '知道了' }));
+  expect(screen.queryByText('陣容：A 漲價，已自動換成 B')).not.toBeInTheDocument();
+  const seen = global.fetch.mock.calls.find(([url]) => url === '/fantasy/me/notices/seen');
+  expect(JSON.parse(seen[1].body)).toEqual({ ids: [7] });
 });

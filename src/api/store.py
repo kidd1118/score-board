@@ -4,6 +4,9 @@ Tables:
 
     users   (key, name, token, pin_hash, ...)  key = case-folded nickname
     lineups (date, user_key, slots, final_total, scoring_version, pick_points)
+    price_days (date, source, computed_at)            one row per date whose prices are fixed
+    prices  (date, player_id, base_salary, price, expected)
+    notices (id, user_key, date, message, created_at, seen)
 
 `slots` and `pick_points` are JSON. Renaming a player changes `users.key`, and
 the foreign key carries it over to every lineup.
@@ -49,6 +52,28 @@ CREATE TABLE IF NOT EXISTS lineups (
     PRIMARY KEY (date, user_key)
 );
 CREATE INDEX IF NOT EXISTS lineups_user ON lineups(user_key);
+CREATE TABLE IF NOT EXISTS price_days (
+    date        TEXT PRIMARY KEY,
+    source      TEXT NOT NULL,
+    computed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS prices (
+    date        TEXT NOT NULL,
+    player_id   INTEGER NOT NULL,
+    base_salary INTEGER NOT NULL,
+    price       INTEGER NOT NULL,
+    expected    REAL,
+    PRIMARY KEY (date, player_id)
+);
+CREATE TABLE IF NOT EXISTS notices (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_key   TEXT NOT NULL REFERENCES users(key) ON UPDATE CASCADE ON DELETE CASCADE,
+    date       TEXT NOT NULL,
+    message    TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    seen       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS notices_user ON notices(user_key, seen);
 """
 
 # Columns added after the first release; created on databases that predate them.
@@ -322,3 +347,62 @@ def last_backup_time():
     """Unix time of the newest automatic backup, or 0."""
     copies = sorted(BACKUP_DIR.glob("fantasy-*.db")) if BACKUP_DIR.exists() else []
     return copies[-1].stat().st_mtime if copies else 0
+
+
+# ---------- daily prices ----------
+
+def get_prices(conn, date):
+    """(source, {player id: {"baseSalary", "price", "expected"}}) for a date whose prices are fixed, or None."""
+    day = conn.execute("SELECT source FROM price_days WHERE date = ?", (date,)).fetchone()
+    if not day:
+        return None
+    rows = conn.execute("SELECT * FROM prices WHERE date = ?", (date,))
+    return day["source"], {
+        r["player_id"]: {"baseSalary": r["base_salary"], "price": r["price"], "expected": r["expected"]}
+        for r in rows
+    }
+
+
+def latest_price_date(conn, before):
+    """The newest date before `before` whose prices are fixed, or None."""
+    row = conn.execute("SELECT MAX(date) FROM price_days WHERE date < ?", (before,)).fetchone()
+    return row[0]
+
+
+def put_prices(conn, date, source, prices):
+    """Fix `date`'s prices. Returns False if another process already did."""
+    if conn.execute("SELECT 1 FROM price_days WHERE date = ?", (date,)).fetchone():
+        return False
+    conn.execute("INSERT INTO price_days (date, source) VALUES (?, ?)", (date, source))
+    conn.executemany(
+        "INSERT INTO prices (date, player_id, base_salary, price, expected) VALUES (?, ?, ?, ?, ?)",
+        [(date, pid, p["baseSalary"], p["price"], p.get("expected")) for pid, p in prices.items()],
+    )
+    return True
+
+
+def delete_prices(conn, date):
+    conn.execute("DELETE FROM prices WHERE date = ?", (date,))
+    return conn.execute("DELETE FROM price_days WHERE date = ?", (date,)).rowcount
+
+
+def entries_for(conn, date):
+    """{user key: entry} for every lineup on `date`."""
+    return {r["user_key"]: _entry(r) for r in conn.execute("SELECT * FROM lineups WHERE date = ?", (date,))}
+
+
+# ---------- notices ----------
+
+def add_notice(conn, key, date, message):
+    conn.execute("INSERT INTO notices (user_key, date, message) VALUES (?, ?, ?)", (key, date, message))
+
+
+def unseen_notices(conn, key):
+    rows = conn.execute(
+        "SELECT id, date, message, created_at FROM notices WHERE user_key = ? AND seen = 0 ORDER BY id", (key,)
+    )
+    return [{"id": r["id"], "date": r["date"], "message": r["message"], "createdAt": r["created_at"]} for r in rows]
+
+
+def mark_notices_seen(conn, key, ids):
+    conn.executemany("UPDATE notices SET seen = 1 WHERE user_key = ? AND id = ?", [(key, i) for i in ids])
