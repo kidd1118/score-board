@@ -322,6 +322,9 @@ export default function WeeklyTrend({ week, onWeekChange }) {
   const [me, setMe] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  // Once this week is locked, #/trend opens next week instead, unless the
+  // viewer has picks this week (they want to follow them). Only one step.
+  const [skipped, setSkipped] = useState(false);
   const shown = week || current;
 
   useEffect(() => {
@@ -345,11 +348,16 @@ export default function WeeklyTrend({ week, onWeekChange }) {
     request(`/fantasy/trend/${shown}`, { token })
       .then((body) => {
         if (body.week !== shown) return;
+        if (!week && !skipped && body.locked && !body.mine) {
+          setSkipped(true);
+          setCurrent(shiftWeek(body.week, 1));
+          return;
+        }
         setData(body);
         setError(null);
       })
       .catch((e) => setError(e.message));
-  }, [shown, token]);
+  }, [shown, token, week, skipped]);
 
   useEffect(() => {
     setData(null);
@@ -386,7 +394,7 @@ export default function WeeklyTrend({ week, onWeekChange }) {
             </span>
             <button onClick={() => onWeekChange(shiftWeek(shown, 1))}>下一週 ›</button>
             <button className="today" onClick={() => onWeekChange(null)} disabled={!week || week === current}>
-              本週
+              {skipped ? '下週' : '本週'}
             </button>
           </div>
         )}

@@ -84,3 +84,30 @@ test('after the lock, picks show their games and signed form change', async () =
   expect(screen.getByText('未上場（不計）')).toBeInTheDocument();
   expect(screen.getByText('被選次數：Hot Guy ×1')).toBeInTheDocument();
 });
+
+test('#/trend opens next week once this week is locked and the viewer has no picks', async () => {
+  const NEXT = '2026-12-14';
+  window.location.hash = '#/trend';
+  const fetch = global.fetch;
+  global.fetch = jest.fn((url, options) => {
+    if (url === `/fantasy/trend/${WEEK}`) return fetch(url, options).then(() => (
+      { ok: true, status: 200, json: () => Promise.resolve({ ...base, locked: true, entries: [], mine: null }) }));
+    if (url === `/fantasy/trend/${NEXT}`) return Promise.resolve(
+      { ok: true, status: 200, json: () => Promise.resolve({ ...base, week: NEXT, locked: false, entries: [], mine: null }) });
+    if (url === `/fantasy/trend/${NEXT}/pool`) return Promise.resolve(
+      { ok: true, status: 200, json: () => Promise.resolve({ ...pool, week: NEXT }) });
+    return fetch(url, options);
+  });
+  render(<App />);
+  expect(await screen.findByText('Hot Guy')).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([u]) => u === `/fantasy/trend/${NEXT}/pool`)).toBe(true);
+  expect(screen.getByRole('button', { name: '下週' })).toBeInTheDocument();
+});
+
+test('this week stays shown after the lock when the viewer has picks', async () => {
+  week = lockedWeek;
+  window.location.hash = '#/trend';
+  render(<App />);
+  expect(await screen.findByText('我的球員')).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([u]) => u === '/fantasy/trend/2026-12-14')).toBe(false);
+});

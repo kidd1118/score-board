@@ -511,7 +511,7 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 
 ## 週走勢
 
-和 Daily Fantasy 分開的另一種玩法：比的是球員「這一週的狀況比平常好多少」。一週只要選一次，網址是 `#/trend`（本週）或 `#/trend/<週一日期>`，例如 `#/trend/2026-12-07`。暱稱和金鑰跟 Daily Fantasy 共用，先在 Daily Fantasy 加入遊戲就能玩。
+和 Daily Fantasy 分開的另一種玩法：比的是球員「這一週的狀況比平常好多少」。一週只要選一次，網址是 `#/trend`（本週；本週已鎖定、而你這週沒有選球員時，直接開下週）或 `#/trend/<週一日期>`，例如 `#/trend/2026-12-07`。暱稱和金鑰跟 Daily Fantasy 共用，先在 Daily Fantasy 加入遊戲就能玩。
 
 ### 玩法
 
@@ -678,7 +678,17 @@ fly deploy --ha=false
 
 平常不用手動執行：push 到 master 後 GitHub Actions 會自動部署，見下面「push 後自動部署」。
 
-### 更新通知
+### 主題
+
+網站有三種深色主題，在導覽列右邊的三個色塊切換，預設是 A：
+
+- **A 球場燈光**：深藍黑底、球場橘重點、Oswald 數字
+- **B 轉播字卡**：純黑底、紅色導覽列、斜切標籤、Barlow Condensed 數字
+- **C 木地板夜**：暖咖啡底、楓木金重點、較圓的卡片、Saira Condensed 數字
+
+選擇存在瀏覽器的 localStorage（`nba-look`），`public/index.html` 在畫面出來前就套用，不會閃一下。每種主題只是一組 CSS 變數（`src/App.css` 最後的「looks」），加上少數專屬細節；新增樣式時顏色和圓角請用變數（`--accent`、`--r-sm` 等），三種主題就會自動跟著變。字型從 Google Fonts 載入。
+
+## 更新通知
 
 部署新版後，開著網站的人會在頁面上方看到通知：
 

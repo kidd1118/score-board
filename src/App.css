@@ -73,7 +73,7 @@ body {
   font: inherit;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -97,7 +97,7 @@ body {
   align-items: flex-start;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -130,7 +130,7 @@ body {
 .error,
 .empty {
   padding: 24px;
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   background: var(--surface);
   border: 1px solid var(--border);
   text-align: center;
@@ -150,7 +150,7 @@ body {
 .game-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 14px 16px;
 }
 
@@ -173,7 +173,7 @@ body {
   font-size: 0.75rem;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   color: #fff;
   white-space: nowrap;
 }
@@ -365,7 +365,7 @@ body {
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 12px;
   position: sticky;
   top: 12px;
@@ -377,7 +377,7 @@ body {
   font: inherit;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--bg);
   color: var(--text);
 }
@@ -410,7 +410,7 @@ body {
   align-items: center;
   padding: 6px 8px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: none;
   color: var(--text);
   font: inherit;
@@ -436,7 +436,7 @@ body {
 .player-profile {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 20px;
   min-width: 0;
 }
@@ -456,7 +456,7 @@ body {
   width: 130px;
   height: 95px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--bg);
 }
 
@@ -511,7 +511,7 @@ body {
 .segmented {
   display: inline-flex;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   overflow: hidden;
 }
 
@@ -571,7 +571,7 @@ body {
   color: var(--surface);
   font-size: 0.75rem;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   white-space: nowrap;
 }
 
@@ -639,7 +639,7 @@ body {
 .standings {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 4px 16px 12px;
   margin-bottom: 20px;
 }
@@ -776,7 +776,7 @@ body {
 .date-strip button {
   font: inherit;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -845,7 +845,7 @@ body {
   font-size: 0.8rem;
   padding: 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: var(--surface);
 }
 
@@ -881,7 +881,7 @@ body {
   gap: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 12px 14px;
 }
 
@@ -952,7 +952,7 @@ body {
   font-size: 0.85rem;
   padding: 5px 12px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -973,7 +973,7 @@ body {
 .picker {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 12px;
   position: sticky;
   top: 12px;
@@ -997,7 +997,7 @@ body {
   font: inherit;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--bg);
   color: var(--text);
 }
@@ -1079,7 +1079,7 @@ body {
   font: inherit;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--bg);
   color: var(--text);
 }
@@ -1108,7 +1108,7 @@ body {
 .account {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md, 12px);
   padding: 12px 14px;
   margin-bottom: 16px;
 }
@@ -1134,7 +1134,7 @@ body {
   font: inherit;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--bg);
   color: var(--text);
 }
@@ -1143,7 +1143,7 @@ body {
   font: inherit;
   padding: 7px 16px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -1250,7 +1250,7 @@ body {
   margin-left: 6px;
   padding: 1px 6px;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
@@ -1310,7 +1310,7 @@ body {
   line-height: 1;
   padding: 3px 7px 3px 6px;
   border: 1px solid var(--injury-color);
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   color: var(--text);
   white-space: nowrap;
 }
@@ -1369,7 +1369,7 @@ body {
   font: inherit;
   padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--bg);
   color: var(--text);
 }
@@ -1378,7 +1378,7 @@ body {
   font: inherit;
   padding: 6px 14px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -1419,7 +1419,7 @@ body {
 .auto-fill button {
   padding: 8px 14px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
@@ -1435,7 +1435,7 @@ body {
   margin: 0 0 12px;
   padding: 8px 12px;
   border-left: 3px solid var(--status-good);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   font-size: 0.9rem;
 }
@@ -1452,7 +1452,7 @@ body {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--alert-color);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   font-size: 0.9rem;
 }
@@ -1568,7 +1568,7 @@ body {
 .live-tag {
   margin-left: 6px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: var(--live);
   color: #fff;
   font-size: 0.7rem;
@@ -1684,7 +1684,7 @@ body {
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--bg);
 }
 
@@ -1728,7 +1728,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
 }
@@ -1740,7 +1740,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 12px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -1900,7 +1900,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
 }
@@ -1930,7 +1930,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 12px;
   border: 1px solid var(--status-critical);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--status-critical);
   color: var(--bg); /* light text in light mode, dark text on the brighter red in dark mode */
   cursor: pointer;
@@ -1950,7 +1950,7 @@ body {
   line-height: 1;
   padding: 3px 7px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   color: var(--muted);
   white-space: nowrap;
   cursor: help;
@@ -1972,7 +1972,7 @@ body {
   margin: 12px auto 0;
   padding: 12px 16px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--surface);
   color: var(--text);
 }
@@ -2006,7 +2006,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -2043,7 +2043,7 @@ body {
   margin: 12px 0;
   padding: 12px 16px;
   border: 1px solid var(--status-serious);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--surface);
 }
 
@@ -2058,7 +2058,7 @@ body {
   font-size: 0.85rem;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -2116,7 +2116,7 @@ body {
   font: inherit;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   background: var(--surface);
   color: var(--text);
 }
@@ -2128,7 +2128,7 @@ body {
   max-height: 480px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
 }
 
 .trend-pool button {
@@ -2168,7 +2168,7 @@ body {
 .trend-pick {
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   background: var(--surface);
 }
 
@@ -2239,4 +2239,199 @@ body {
 
 .trend-matchups {
   display: block;
+}
+
+/* ---------- looks (主題) ----------
+   Three dark broadcast looks, chosen in the nav (ThemePicker) and kept in
+   localStorage `nba-look`; public/index.html sets data-look before the first
+   paint. A is the default. Each look only sets variables, plus a few
+   look-specific touches below. */
+:root[data-look] {
+  color-scheme: dark;
+  --status-critical: #ff6b6b;
+  --status-serious: #ff922b;
+  --status-warning: #fcc419;
+  --status-good: #51cf66;
+}
+
+/* A 球場燈光: deep blue-black, court orange */
+:root[data-look='a'] {
+  --bg: #0a1020;
+  --surface: #141e34;
+  --text: #eef2fa;
+  --muted: #97a3bb;
+  --border: #24324f;
+  --accent: #ff8a3d;
+  --on-accent: #1a0d03;
+  --live: #ff4d5e;
+  --final: #56637c;
+  --scheduled: #3b6fd1;
+  --win: #5aa8ff;
+  --loss: #ff7a52;
+  --nav-bg: #0e1628;
+  --nav-text: #97a3bb;
+  --nav-active: #eef2fa;
+  --display: 'Oswald', -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --display-weight: 700;
+}
+
+/* B 轉播字卡: black, red bar, slanted chips */
+:root[data-look='b'] {
+  --bg: #070708;
+  --surface: #17171c;
+  --text: #ffffff;
+  --muted: #a7a7b1;
+  --border: #2a2a33;
+  --accent: #ff3b55;
+  --on-accent: #ffffff;
+  --live: #e01e37;
+  --final: #4a4a55;
+  --scheduled: #2f6fd6;
+  --win: #4bb3ff;
+  --loss: #ffa01c;
+  --nav-bg: #d71a32;
+  --nav-text: #ffe1e5;
+  --nav-active: #ffffff;
+  --display: 'Barlow Condensed', -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --display-weight: 800;
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-pill: 2px;
+}
+
+/* C 木地板夜: warm brown, maple gold, rounder */
+:root[data-look='c'] {
+  --bg: #140f0b;
+  --surface: #241c15;
+  --text: #f7efe4;
+  --muted: #b8a690;
+  --border: #3a2d21;
+  --accent: #e8a64f;
+  --on-accent: #241505;
+  --live: #ff5a4a;
+  --final: #6b5a48;
+  --scheduled: #3f78c9;
+  --win: #74b9ff;
+  --loss: #ff7d45;
+  --nav-bg: #1b1510;
+  --nav-text: #b8a690;
+  --nav-active: #f7efe4;
+  --display: 'Saira Condensed', -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --display-weight: 700;
+  --r-sm: 10px;
+  --r-md: 16px;
+}
+
+/* the nav bar runs the full width in its own colour */
+:root[data-look] .tabs {
+  background: var(--nav-bg);
+  box-shadow: 0 0 0 100vmax var(--nav-bg);
+  clip-path: inset(0 -100vmax);
+  border-bottom-color: var(--border);
+}
+
+:root[data-look] .tabs a {
+  color: var(--nav-text);
+  font-family: var(--display);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+:root[data-look] .tabs a.brand,
+:root[data-look] .tabs a.active {
+  color: var(--nav-active);
+}
+
+:root[data-look] .tabs a.brand {
+  font-weight: var(--display-weight);
+}
+
+:root[data-look='b'] .tabs {
+  border-bottom-color: transparent;
+}
+
+:root[data-look='b'] .tabs a.active {
+  border-bottom-color: #ffffff;
+  border-bottom-width: 3px;
+}
+
+/* big numbers and page titles in the look's display face */
+:root[data-look] .top-bar h1,
+:root[data-look] .score,
+:root[data-look] .stat-value {
+  font-family: var(--display);
+  font-weight: var(--display-weight);
+  letter-spacing: 0.01em;
+}
+
+:root[data-look] .score {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+:root[data-look] .top-bar h1 {
+  font-size: 1.9rem;
+}
+
+:root[data-look='b'] .badge,
+:root[data-look='b'] .live-tag {
+  transform: skewX(-10deg);
+  font-family: var(--display);
+  letter-spacing: 0.06em;
+}
+
+:root[data-look='b'] .top-bar h1 {
+  font-style: italic;
+}
+
+/* ---------- look picker ---------- */
+.look-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 8px;
+  padding: 0 0 8px;
+  border: 0;
+  min-width: 0;
+}
+
+.look-picker legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.look-picker button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--swatch-bg) 50%, var(--swatch-accent) 50%);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.look-picker button[aria-pressed='true'] {
+  border-color: var(--nav-active, var(--text));
+}
+
+.look-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* on a phone the picker shares the brand's row, the tabs wrap below */
+@media (max-width: 600px) {
+  .tabs a.brand {
+    order: -2;
+    flex-basis: calc(100% - 130px);
+  }
+
+  .look-picker {
+    order: -1;
+    margin-left: auto;
+  }
 }

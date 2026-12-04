@@ -9,6 +9,7 @@ import PlayerProfile from './PlayerProfile';
 import AdminPage from './AdminPage';
 import WeeklyTrend from './WeeklyTrend';
 import UpdateNotice from './UpdateNotice';
+import ThemePicker from './ThemePicker';
 import { consumeLoginLink } from './account';
 
 const PAGES = [
@@ -83,6 +84,7 @@ function App() {
             {p.label}
           </a>
         ))}
+        <ThemePicker />
       </nav>
       <UpdateNotice />
       {route.page === 'games' && (
