@@ -7,7 +7,7 @@ const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH'];
 const game = { id: 'g1', status: 1, statusText: '7:00 pm ET', startTimeUTC: '2026-11-26T00:00:00Z', home: true, opponent: 'NYK' };
 const emptySlot = (slot) => ({ slot, player: null, game: null, stats: null, points: 0, locked: false, hidden: false });
 
-const CAP = 120000000;
+const CAP = 148465000;
 const emptyLineup = {
   date: DATE,
   player: 'Amy',
@@ -152,8 +152,8 @@ test('shows scoring rules, my six empty slots and both leaderboards', async () =
   expect(screen.getByText('我的陣容')).toBeInTheDocument();
   expect(screen.getByText('Amy', { selector: 'strong' })).toBeInTheDocument(); // account bar
   expect(await screen.findByText('540')).toBeInTheDocument(); // overall total
-  expect(screen.getByText('$120,000,000')).toBeInTheDocument(); // cap in the rules
-  expect(screen.getByText('$120.00M')).toBeInTheDocument(); // salary left
+  expect(screen.getByText('$148,465,000')).toBeInTheDocument(); // cap in the rules
+  expect(screen.getByText('$148.47M')).toBeInTheDocument(); // salary left
   expect(screen.getAllByText('（你）')).toHaveLength(1);
 });
 
@@ -215,8 +215,8 @@ test('a new visitor joins with a nickname', async () => {
 });
 
 test('players over the remaining salary cannot be picked', async () => {
-  // $80M already spent on other slots: $40.00M left for the 6TH slot.
-  currentLineup = { ...emptyLineup, salary: { used: 80000000, cap: CAP, left: CAP - 80000000 } };
+  // Enough already spent on other slots to leave $40.00M for the 6TH slot.
+  currentLineup = { ...emptyLineup, salary: { used: CAP - 40000000, cap: CAP, left: 40000000 } };
   render(<App />);
   const pickButtons = await screen.findAllByRole('button', { name: '選擇球員' });
   fireEvent.click(pickButtons[5]); // 6TH: anyone

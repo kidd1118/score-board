@@ -64,7 +64,7 @@ SCORING = {
 SCORING_VERSION = 4
 
 # Total salary a lineup may carry, using players' real salaries (salaries.json).
-SALARY_CAP = 120_000_000
+SALARY_CAP = 148_465_000
 SALARY_FILE = Path(__file__).parent / "salaries.json"
 # Players missing from salaries.json (mostly two-way and 10-day contracts) count
 # as the 2026-27 rookie minimum.
