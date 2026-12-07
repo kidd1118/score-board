@@ -803,6 +803,11 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
   - 賽程（給 B2B 標籤和改期比對用）今天前後的日期暫存 30 分鐘，已經過去的日期暫存 12 小時
   - **一被擋就停**：收到 403 或 429 後，所有 ESPN 請求暫停 15 分鐘，期間直接改用 NBA 的資料；恢復後如果又被擋，暫停時間加倍，最長 2 小時。log 會記一行 `ESPN answered 403; not asking ESPN for N minutes (M requests in the last hour)`
   - `GET /status` 的 `prefetch.espn` 顯示過去一小時向 ESPN 發了幾次請求（`requestsLastHour`）和還要暫停幾秒（`blockedForSeconds`）
+- **NBA 被擋也一樣停**：cdn.nba.com 被擋時回 403 頁面，stats.nba.com 則是不回應（逾時）。以前只會把單一項資料（某場 box score、某天賽程）暫停 60 秒，項目一多，被擋時每分鐘還是送出十幾個請求，封鎖一直解不開（2026-12-06 被擋過）。現在：
+  - 所有 nba_api 的請求都經過 `src/api/nba_guard.py`。收到 403、429、不是 JSON 的回應、逾時或連線中斷時，**整個主機**暫停 10 分鐘，期間不送任何請求，網站顯示最後一份好的資料
+  - 恢復後如果又被擋，暫停時間加倍，最長 2 小時；成功一次就恢復正常。cdn.nba.com 和 stats.nba.com 分開計算
+  - log 會記一行 `cdn.nba.com refused us (HTTP 403); not asking it for N minutes (M requests in the last hour)`
+  - `GET /status` 的 `prefetch.nba` 依主機顯示過去一小時的請求數和還要暫停幾秒
 - **球員對應**：ESPN 的球員依姓名和球隊對應到 NBA 的球員；對不到的會記在 log（`ESPN box ...: no NBA id for ...`），這些球員的分數會是 0。ESPN 的上場時間只有整數分鐘
 - **已結束比賽的 box score**：先用 cdn.nba.com，再用 NBA stats，最後才用 ESPN；用 ESPN 時只暫存 90 秒，之後會再試著換回 NBA 的數字
 - **只抓今天**：其他日期仍是有人看時才抓，已結束的日期保留 6 小時

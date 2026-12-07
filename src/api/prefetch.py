@@ -27,6 +27,7 @@ import threading
 import time
 
 import espn
+import nba_guard
 import fantasy_pricing
 import nba_fantasy
 import nba_games
@@ -68,7 +69,7 @@ def enabled():
 def status():
     # A failed fetch still serves the last good data, so a round can "succeed" on stale data;
     # these are the requests that are currently failing.
-    return {**_status, "failing": failures(), "espn": espn.status()}
+    return {**_status, "failing": failures(), "espn": espn.status(), "nba": nba_guard.status()}
 
 
 def _refresh_round():

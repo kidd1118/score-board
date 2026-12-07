@@ -14,6 +14,10 @@ from starlette.background import BackgroundTask
 from typing import Dict, Optional, Union
 
 from pydantic import BaseModel
+import nba_guard
+
+nba_guard.install()  # before any NBA request: pause a host that refuses us
+
 import nba_teams
 import nba_players
 import nba_games
