@@ -808,6 +808,8 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
   - 恢復後如果又被擋，暫停時間加倍，最長 2 小時；成功一次就恢復正常。cdn.nba.com 和 stats.nba.com 分開計算
   - log 會記一行 `cdn.nba.com refused us (HTTP 403); not asking it for N minutes (M requests in the last hour)`
   - `GET /status` 的 `prefetch.nba` 依主機顯示過去一小時的請求數和還要暫停幾秒
+- **兩個 NBA 主機輪流用**：進行中比賽的 box score 先問 ESPN；ESPN 不行時，cdn.nba.com 和 stats.nba.com 誰沒被暫停、過去一小時被問得少，就先問誰，另一個當備援。這樣兩邊分攤請求，一邊被擋時另一邊接手。比分看板在 cdn.nba.com 被擋時改用 stats.nba.com 的當天賽程（比分會晚一點）
+- **比分看板每 60 秒刷新一次**（原本 30 秒）：2026-12-07 cdn.nba.com 在一小時約 150 次請求時擋了我們
 - **球員對應**：ESPN 的球員依姓名和球隊對應到 NBA 的球員；對不到的會記在 log（`ESPN box ...: no NBA id for ...`），這些球員的分數會是 0。ESPN 的上場時間只有整數分鐘
 - **已結束比賽的 box score**：先用 cdn.nba.com，再用 NBA stats，最後才用 ESPN；用 ESPN 時只暫存 90 秒，之後會再試著換回 NBA 的數字
 - **只抓今天**：其他日期仍是有人看時才抓，已結束的日期保留 6 小時

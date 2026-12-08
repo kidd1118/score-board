@@ -36,11 +36,13 @@ import weekly_trend
 import store
 from cache import describe, failures, is_cached
 
-# Kept low: cdn.nba.com answers 403 to an IP that asks too often.
-LIVE_INTERVAL = 30
+# Kept low: cdn.nba.com answers 403 to an IP that asks too often (it did at
+# ~150 requests an hour on 2026-12-07, with the board every 30 seconds).
+LIVE_INTERVAL = 60
 IDLE_INTERVAL = 60
-# Box scores of games in progress come from ESPN (see nba_fantasy._fetch_box),
-# one request per game each time; ESPN blocks a server that asks too often.
+# Box scores of games in progress come from ESPN, else from whichever NBA host
+# was asked least (see nba_fantasy._fetch_box), one request per game each time;
+# both block a server that asks too often.
 LIVE_BOX_INTERVAL = 60
 PAUSE = 1.0  # between box score requests, so NBA sees a trickle, not a burst
 BACKUP_INTERVAL = 24 * 60 * 60

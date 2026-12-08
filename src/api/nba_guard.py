@@ -114,6 +114,19 @@ def status():
         return out
 
 
+def least_used(hosts=("cdn.nba.com", "stats.nba.com")):
+    """The hosts in the order to ask them: ones not paused first, then the one asked
+    least in the last hour. Callers that can use either host spread their requests
+    this way instead of wearing one out."""
+    now = time.monotonic()
+    with _lock:
+        def key(host):
+            state = _hosts[host]
+            _forget_old(state, now)
+            return (now < state["until"], len(state["recent"]))
+        return sorted(hosts, key=key)
+
+
 def reset():
     """Tests: forget every pause."""
     with _lock:

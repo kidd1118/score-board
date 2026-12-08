@@ -33,6 +33,7 @@ from nba_api.live.nba.endpoints import boxscore
 from nba_api.stats.endpoints import boxscoretraditionalv3, leaguedashplayerstats, playergamelogs, playerindex
 
 import espn
+import nba_guard
 import fantasy_pricing
 import nba_games
 import nba_injuries
@@ -528,8 +529,10 @@ def _fetch_box(game):
     """One game's box score.
 
     Games in progress (by ESPN's or the NBA's clock) come from ESPN first, whose
-    feed runs minutes ahead of the NBA's; cdn.nba.com is the fallback. Games the
-    NBA calls final come from cdn.nba.com, then the stats API, then ESPN.
+    feed runs minutes ahead of the NBA's; then from the NBA, cdn.nba.com and the
+    stats API in the order nba_guard.least_used() gives, so the two NBA hosts share
+    the load and one that is refusing us is asked last. Games the NBA calls final
+    come from cdn.nba.com, then the stats API, then ESPN.
     After a CDN failure, skip it for ERROR_BACKOFF seconds instead of trying every game.
     """
     def cdn():
@@ -542,10 +545,14 @@ def _fetch_box(game):
             _cdn_down_until = time.monotonic() + ERROR_BACKOFF
             raise
 
+    def stats():
+        return _fetch_stats_box(game["id"], game["status"])
+
     if game["status"] == LIVE or game.get("liveSource") == "espn":
-        sources = [lambda: _fetch_espn_box(game), cdn]
+        nba = {"cdn.nba.com": cdn, "stats.nba.com": stats}
+        sources = [lambda: _fetch_espn_box(game)] + [nba[host] for host in nba_guard.least_used()]
     else:
-        sources = [cdn, lambda: _fetch_stats_box(game["id"], game["status"]), lambda: _fetch_espn_box(game)]
+        sources = [cdn, stats, lambda: _fetch_espn_box(game)]
     for i, source in enumerate(sources):
         try:
             return source()
