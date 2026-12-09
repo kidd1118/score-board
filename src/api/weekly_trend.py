@@ -49,9 +49,9 @@ RETRY_AFTER = 10 * 60  # between attempts to fix baselines that aren't ready
 RECORD_EVERY = 60  # between passes that store finished games
 
 BADGES = [
-    {"id": "trend_champion", "icon": "🏆", "name": "週冠軍", "description": "週走勢拿過第一（當週至少兩人參加）"},
-    {"id": "trend_streak", "icon": "📈", "name": "連續正分", "description": "週走勢連續 3 週正分"},
-    {"id": "trend_plus30", "icon": "🚀", "name": "單週 +30", "description": "週走勢單週 +30 分以上"},
+    {"id": "trend_champion", "icon": "🏆", "name": "週冠軍", "description": "Weekly Trends 拿過第一（當週至少兩人參加）"},
+    {"id": "trend_streak", "icon": "📈", "name": "連續正分", "description": "Weekly Trends 連續 3 週正分"},
+    {"id": "trend_plus30", "icon": "🚀", "name": "單週 +30", "description": "Weekly Trends 單週 +30 分以上"},
 ]
 
 _lock = threading.Lock()
@@ -80,7 +80,7 @@ def current_week():
 
 def check_week(week):
     if dt.date.fromisoformat(week).weekday() != 0:
-        raise TrendError("週走勢的週次要用那一週週一的日期")
+        raise TrendError("Weekly Trends 的週次要用那一週週一的日期")
 
 
 def _days(week):
@@ -263,7 +263,7 @@ def get_pool(week):
 def save_picks(week, key, ids):
     """Replace `key`'s picks for the week. `ids` is a list of up to PICKS player ids."""
     if not enabled():
-        raise TrendError("週走勢暫停中")
+        raise TrendError("Weekly Trends 暫停中")
     check_week(week)
     ids = [i for i in ids if i]
     if len(ids) > PICKS:
@@ -272,7 +272,7 @@ def save_picks(week, key, ids):
         raise TrendError("同一位球員只能選一次")
     pool = get_pool(week)
     if not pool["open"]:
-        raise TrendError("這週沒有例行賽，不開放週走勢")
+        raise TrendError("這週沒有例行賽，不開放 Weekly Trends")
     if pool["locked"]:
         raise TrendError("這週的第一場比賽已經開始，不能再更改")
     if ids and not pool["injuryData"]:

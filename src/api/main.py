@@ -26,6 +26,7 @@ import weekly_trend
 import prefetch
 import admin
 import store
+import sources
 from cache import describe
 
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +34,7 @@ logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app):
+    sources.load()  # saved source switches and refresh timing (admin page)
     prefetch.start()  # background NBA refresh; NBA_PREFETCH=0 turns it off
     yield
     prefetch.stop()
@@ -378,6 +380,40 @@ def admin_resettle(date: str):
 @app.post("/admin/backup", dependencies=[Depends(_admin)])
 def admin_backup():
     return {"name": store.backup().name, "backups": store.list_backups()}
+
+# Data sources: status, switches, pauses and refresh timing.
+class SourceSettingsIn(BaseModel):
+    enabled: Optional[Dict[str, bool]] = None
+    intervals: Optional[Dict[str, int]] = None
+
+class SourcePauseIn(BaseModel):
+    minutes: int
+
+def _sources(action):
+    try:
+        return action()
+    except sources.SettingsError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/admin/sources", dependencies=[Depends(_admin)])
+def admin_sources():
+    return sources.view()
+
+@app.put("/admin/sources/settings", dependencies=[Depends(_admin)])
+def admin_source_settings(body: SourceSettingsIn):
+    return _sources(lambda: sources.update(body.model_dump(exclude_none=True)))
+
+@app.post("/admin/sources/refresh", dependencies=[Depends(_admin)])
+def admin_sources_refresh():
+    return sources.refresh()
+
+@app.post("/admin/sources/{name}/pause", dependencies=[Depends(_admin)])
+def admin_source_pause(name: str, body: SourcePauseIn):
+    return _sources(lambda: sources.pause(name, body.minutes))
+
+@app.post("/admin/sources/{name}/resume", dependencies=[Depends(_admin)])
+def admin_source_resume(name: str):
+    return _sources(lambda: sources.resume(name))
 
 # A fresh copy of the database as a download; the temporary file is removed afterwards.
 @app.get("/admin/backup/download", dependencies=[Depends(_admin)])

@@ -53,6 +53,7 @@ log = logging.getLogger("prefetch")
 
 _thread = None
 _stop = threading.Event()
+_wake = threading.Event()  # set to start the next round early
 _box_fetched = {}  # game id -> time.monotonic() of the last box score refresh
 _status = {
     "enabled": False,
@@ -143,14 +144,15 @@ def _run():
             _backup_if_due()
         except Exception as e:
             log.warning("fantasy database backup failed: %s", e)
-        _stop.wait(LIVE_INTERVAL if live else IDLE_INTERVAL)
+        _wake.wait(LIVE_INTERVAL if live else IDLE_INTERVAL)
+        _wake.clear()
 
 
 def start():
     global _thread
     if not enabled() or (_thread and _thread.is_alive()):
         return
-    nba_games.LIVE_TTL = WARM_TTL
+    nba_games.LIVE_TTL = max(WARM_TTL, LIVE_INTERVAL + 30)  # until the next round
     nba_games.UNFINISHED_DAY_TTL = WARM_TTL
     nba_fantasy.LIVE_BOX_TTL = WARM_TTL
     _stop.clear()
@@ -159,7 +161,13 @@ def start():
     _thread.start()
 
 
+def wake():
+    """Start the next round now instead of after the interval (admin page)."""
+    _wake.set()
+
+
 def stop():
     _stop.set()
+    _wake.set()
     if _thread:
         _thread.join(timeout=5)

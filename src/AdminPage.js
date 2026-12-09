@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { jsonBody, loginLink, profileHref } from './account';
 import { readJson } from './readJson';
+import SourcesPanel from './SourcesPanel';
 
 // Kept for this tab only, so closing the browser signs the admin out.
 const PASSWORD_KEY = 'admin-password';
@@ -458,6 +459,16 @@ export default function AdminPage() {
       {error && <div className="error">{error}</div>}
       {notice && <p className="notice">{notice}</p>}
       {!overview && !error && <div className="empty">載入中…</div>}
+
+      {overview && (
+        <SourcesPanel
+          call={call}
+          onNotice={(message) => {
+            setNotice(message);
+            setError(null);
+          }}
+        />
+      )}
 
       {overview && (
         <div className="admin-grid">

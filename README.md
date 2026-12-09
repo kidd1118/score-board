@@ -207,7 +207,16 @@ cd src/api
 - 任一個來源連不上或解析失敗時，其他功能照常運作，只是少了那個來源的狀態；失敗會記住 2 分鐘後再重試，避免拖慢每次請求
 - 重新啟動後端可以立即清除暫存
 
-#### API
+##### 後台控制資料來源
+
+三個來源（ESPN、cdn.nba.com、stats.nba.com）的每個請求都先經過 `src/api/source_gate.py` 的 Gate：
+
+- **停用**：完全不送請求，需要它的地方改用其他來源（ESPN 停用時比分和 box score 用 NBA 的；NBA 其中一個停用時用另一個）。兩個 NBA 來源不能同時停用。停用會存進資料庫（`settings` 表），伺服器重新啟動後仍然有效
+- **暫停**：在指定分鐘數內不送請求，時間到自動恢復。被擋時的自動暫停也一樣，按「立即恢復」可以提早結束，加倍的暫停時間也會歸零。暫停只存在記憶體，伺服器重新啟動後清掉
+- **刷新時間**：存在 `settings` 表，啟動時和每次儲存時套用到背景工作（`src/api/sources.py`）。刷新越快，被擋的機會越大
+- 什麼時候用：某個來源一直被擋、拖慢頁面時先停用它；被擋時把刷新時間調慢一點，等封鎖解除；解除後按「立即恢復」和「立即抓一輪」
+
+## API
 
 `GET /fantasy/{date}/pool` 的每位球員、`GET /fantasy/{date}/lineup/{name}` 的每個位置都有 `injury` 欄位，沒有狀態時為 `null`：
 
@@ -456,7 +465,7 @@ cd src/api
 | `lineups` | `date`、`user_key`、`slots`（6 個位置的球員，JSON；每位含選入時的價格 `salary`、真實薪水 `baseSalary`，系統換上的有 `auto`）、`final_total`（結算積分）、`scoring_version`、`pick_points`（結算時每位球員的積分，JSON，給成就徽章用）、`updated_at` |
 | `price_days` | 已固定價格的日期：`date`、`source`（`games` 或 `fallback`）、`computed_at` |
 | `prices` | 每天每位球員的價格：`date`、`player_id`、`base_salary`（真實薪水）、`price`（遊戲價格）、`expected`（預期積分） |
-| `trend_entries` | 週走勢的選擇：`week`（週一日期）、`user_key`、`picks`（3 位球員，JSON）、`final_total`（結算分數）、`scoring_version` |
+| `trend_entries` | Weekly Trends 的選擇：`week`（週一日期）、`user_key`、`picks`（3 位球員，JSON）、`final_total`（結算分數）、`scoring_version` |
 | `trend_weeks`、`trend_baselines` | 已固定基準的週，和每位被選球員的本季平均 `baseline`、場數 `games` |
 | `trend_games` | 被選球員本週每場的積分：`week`、`player_id`、`game_id`、`date`、`points`、`played`、`source` |
 | `notices` | 給個別玩家的通知（例如身價調整後被自動換人）：`user_key`、`date`、`message`、`seen` |
@@ -497,6 +506,7 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 
 | 區塊 | 可以做什麼 |
 | --- | --- |
+| 資料來源 | ESPN、cdn.nba.com、stats.nba.com 各一張卡片：狀態（正常／被擋，自動暫停中／後台暫停中／已停用）、負責哪些資料、過去一小時請求數、最後成功和最後錯誤的時間；可以**停用／啟用**、**暫停 N 分鐘**、**立即恢復**。下面可以改**刷新時間**（比分看板、沒比賽時的檢查、進行中 box score、ESPN 比分），有上下限，可一鍵恢復預設。「立即抓一輪」讓背景工作馬上跑下一輪。每 15 秒自動更新。詳見[後台控制資料來源](#後台控制資料來源) |
 | 伺服器狀態 | `/status` 的內容：NBA 預先抓取是否正常、目前抓不到的資料（`failing`）、進行中比賽數；資料庫大小與玩家、陣容數 |
 | 備份 | 立即備份、下載目前的資料庫、查看自動備份清單 |
 | 重新結算 | NBA 事後修正數據或改了積分規則時，選一天清掉結算結果並依最新 box score 重算 |
@@ -509,7 +519,7 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 - 合併後被併掉的帳號會刪除，它的金鑰、登入連結和 PIN 碼都失效；主帳號的暱稱、金鑰和 PIN 碼不變
 - 合併前會自動備份一份資料庫（出現在備份清單），合併錯了可以用它還原
 
-## 週走勢
+## Weekly Trends
 
 和 Daily Fantasy 分開的另一種玩法：比的是球員「這一週的狀況比平常好多少」。一週只要選一次，網址是 `#/trend`（本週；本週已鎖定、而你這週沒有選球員時，直接開下週）或 `#/trend/<週一日期>`，例如 `#/trend/2026-12-07`。暱稱和金鑰跟 Daily Fantasy 共用，先在 Daily Fantasy 加入遊戲就能玩。
 
@@ -547,7 +557,7 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 ### 排行榜與徽章
 
 - **本週排行**：鎖定後依總分排名，同分並列
-- **週走勢總排行**：只算已結算的週，依每週分數加總排名，也列出週數、週冠軍次數和最佳一週
+- **Weekly Trends 總排行**：只算已結算的週，依每週分數加總排名，也列出週數、週冠軍次數和最佳一週
 - 徽章（跟 Daily Fantasy 的徽章分開）：
   - 🏆 **週冠軍**：當週第一名（當週至少兩人參加，同分都算）
   - 📈 **連續正分**：連續 3 週分數大於 0（中間有一週沒參加就重新算）
@@ -560,7 +570,7 @@ ADMIN_PASSWORD='你的管理密碼' scripts/serve.sh
 - **本週每場積分**：比賽結束時的 box score；如果當時只拿得到 ESPN 的數字，之後會換成 NBA 的
 - 背景程式每輪會處理本週和上週；有人打開那週的頁面時也會處理
 - 積分規則改版後，已結算的週會在下次處理時重新存每場積分、重新結算
-- 環境變數 `FANTASY_TREND=0` 關閉週走勢
+- 環境變數 `FANTASY_TREND=0` 關閉 Weekly Trends
 - 程式在 `src/api/weekly_trend.py` 和 `src/WeeklyTrend.js`
 
 ## 需求
@@ -850,11 +860,11 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `GET /games/{date}/{game_id}` | 單場比賽的完整數據，每位球員含積分與 `pickedBy`；找不到比賽回傳 404 |
 | `GET /fantasy/me/notices` | 自己還沒看過的通知（需 `X-Fantasy-Token`），回傳 `{notices: [{id, date, message, createdAt}]}` |
 | `POST /fantasy/me/notices/seen` | 把通知標成已看過（需 `X-Fantasy-Token`），body 為 `{"ids": [1, 2]}` |
-| `GET /fantasy/trend/current` | 週走勢本週的週一日期 `{week}` |
-| `GET /fantasy/trend/{week}` | 週走勢那一週的狀態（`open`、`locked`、`firstTip`、`settled`）、排行 `entries`、每位球員被選次數 `owners`，帶 `X-Fantasy-Token` 時含自己的選擇 `mine`；鎖定前別人的選擇不公開 |
+| `GET /fantasy/trend/current` | Weekly Trends 本週的週一日期 `{week}` |
+| `GET /fantasy/trend/{week}` | Weekly Trends 那一週的狀態（`open`、`locked`、`firstTip`、`settled`）、排行 `entries`、每位球員被選次數 `owners`，帶 `X-Fantasy-Token` 時含自己的選擇 `mine`；鎖定前別人的選擇不公開 |
 | `GET /fantasy/trend/{week}/pool` | 那一週可選的球員：本季平均 `baseline`（場數 `baselineGames`）、本週場數、本週對手 `matchups`（`date`、`opponent`、`home` 主場與否）、近 5 場與本季平均的差 `recent`、傷兵狀態、`eligible` 與不能選的原因 `reason` |
 | `PUT /fantasy/trend/{week}/picks` | 儲存自己的選擇（需 `X-Fantasy-Token`），body 為 `{"ids": [球員ID, ...]}`，最多 3 位；違反規則回傳 400 |
-| `GET /fantasy/trend/leaderboard` | 週走勢總排行（只算已結算的週）與徽章 |
+| `GET /fantasy/trend/leaderboard` | Weekly Trends 總排行（只算已結算的週）與徽章 |
 | `GET /fantasy/salary` | 薪資上限、薪資資料的球季與未列名球員的薪資 |
 | `GET /fantasy/history/{name}` | 指定玩家所有有陣容的日期、積分與名次 |
 | `GET /admin/overview` | 管理頁：預先抓取狀態、資料庫大小與筆數、備份清單（以下 `/admin/` 都需要 `X-Admin-Password` 標頭） |
@@ -865,6 +875,11 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `DELETE /admin/users/{name}/pin` | 移除玩家的 PIN 碼 |
 | `POST /admin/users/{name}/merge` | 把這位玩家合併到主帳號，body 為 `{"into": "主帳號暱稱", "dryRun": true}`；`dryRun` 為 `true` 只回傳預覽（`moved` 會搬的日期、`conflicts` 兩邊都有的日期），`false` 才真的合併並回傳合併前的備份檔名 |
 | `POST /admin/resettle/{date}` | 重新結算指定日期，回傳重算後的當日排行 |
+| `GET /admin/sources` | 各資料來源的狀態（`sources`：`state`、`requestsLastHour`、`blockedForSeconds`、`lastOk`、`lastError`）、目前設定（`settings`：`enabled`、`intervals`）、各刷新時間的預設值與上下限（`intervals`） |
+| `PUT /admin/sources/settings` | 改設定並儲存，body 為 `{"enabled": {"espn": false}, "intervals": {"liveInterval": 90}}`（兩者都可省略）；超出範圍或 NBA 兩個來源同時停用回傳 400 |
+| `POST /admin/sources/{name}/pause` | 暫停一個來源，body 為 `{"minutes": 30}`（1–1440） |
+| `POST /admin/sources/{name}/resume` | 立即結束暫停（自動或手動），加倍的暫停時間也歸零 |
+| `POST /admin/sources/refresh` | 背景工作馬上跑下一輪 |
 | `POST /admin/backup` | 立即備份 |
 | `GET /admin/backup/download` | 下載目前資料庫的副本 |
 

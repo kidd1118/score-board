@@ -6,49 +6,42 @@ ERROR_BACKOFF seconds, and there are many keys (the live board, each game's box
 score, each date), so the server kept asking every minute and the block never
 lifted.
 
-install() wraps every nba_api request. After a refusal from a host (HTTP 403 or
-429, a body that isn't JSON, a timeout or a dropped connection), no request goes
-to that host for BLOCK_START seconds, doubling up to BLOCK_MAX while it keeps
-refusing; any answer that works ends the pause. Meanwhile the cache serves the
-last good data. The two hosts are paused separately. /status shows both.
+install() wraps every nba_api request in its host's Gate (source_gate.py).
+After a refusal from a host (HTTP 403 or 429, a body that isn't JSON, a timeout
+or a dropped connection), no request goes to that host for BLOCK_START seconds,
+doubling up to BLOCK_MAX while it keeps refusing; any answer that works ends
+the pause. Meanwhile the cache serves the last good data. The two hosts are
+paused separately, and the admin page can switch either off or pause it.
 """
-import collections
 import json
 import logging
-import threading
-import time
 
 import requests
 from nba_api.library import http as nba_http
 from nba_api.live.nba.library.http import NBALiveHTTP
 
 from cache import NBAUnavailable
+from source_gate import Gate
 
 BLOCK_START = 10 * 60
 BLOCK_MAX = 2 * 60 * 60
-HOUR = 60 * 60
 
 log = logging.getLogger("nba")
 
-_lock = threading.Lock()
-_hosts = {
-    name: {"until": 0.0, "seconds": 0, "recent": collections.deque()}
-    for name in ("cdn.nba.com", "stats.nba.com")
+
+class NBABlocked(NBAUnavailable):
+    """The NBA refused us recently, or the source is off; nothing was sent."""
+
+
+GATES = {
+    "cdn.nba.com": Gate("cdn.nba.com", "NBA cdn.nba.com", BLOCK_START, BLOCK_MAX, NBABlocked),
+    "stats.nba.com": Gate("stats.nba.com", "NBA stats.nba.com", BLOCK_START, BLOCK_MAX, NBABlocked),
 }
 _original = None
 
 
-class NBABlocked(NBAUnavailable):
-    """The NBA refused us recently; nothing was sent."""
-
-
 def _host(client):
     return "cdn.nba.com" if isinstance(client, NBALiveHTTP) else "stats.nba.com"
-
-
-def _forget_old(state, now):
-    while state["recent"] and state["recent"][0] < now - HOUR:
-        state["recent"].popleft()
 
 
 def _refused(response):
@@ -61,36 +54,27 @@ def _refused(response):
     return None
 
 
-def _trip(host, reason):
-    with _lock:
-        state = _hosts[host]
-        state["seconds"] = min(BLOCK_MAX, state["seconds"] * 2 or BLOCK_START)
-        state["until"] = time.monotonic() + state["seconds"]
-        minutes, count = state["seconds"] // 60, len(state["recent"])
+def _trip(gate, reason):
+    minutes, count, error = gate.refused(reason)
     log.warning("%s refused us (%s); not asking it for %d minutes (%d requests in the last hour)",
-                host, reason, minutes, count)
-    return NBABlocked(f"NBA 伺服器暫時拒絕這台伺服器的連線，{minutes} 分鐘後再試")
+                gate.name, reason, minutes, count)
+    return error
 
 
 def _guarded(self, *args, **kwargs):
-    host = _host(self)
-    now = time.monotonic()
-    with _lock:
-        state = _hosts[host]
-        if now < state["until"]:
-            minutes = int(state["until"] - now) // 60 + 1
-            raise NBABlocked(f"NBA 伺服器暫時拒絕這台伺服器的連線，{minutes} 分鐘後再試")
-        state["recent"].append(now)
-        _forget_old(state, now)
+    gate = GATES[_host(self)]
+    gate.before()
     try:
         response = _original(self, *args, **kwargs)
     except (requests.Timeout, requests.ConnectionError) as e:
-        raise _trip(host, type(e).__name__) from e
+        raise _trip(gate, type(e).__name__) from e
+    except Exception as e:
+        gate.failed(type(e).__name__)
+        raise
     reason = _refused(response)
     if reason:
-        raise _trip(host, reason)
-    with _lock:
-        state["seconds"] = 0
+        raise _trip(gate, reason)
+    gate.ok()
     return response
 
 
@@ -104,32 +88,17 @@ def install():
 
 def status():
     """For /status: per host, requests in the last hour and how long it is still left alone."""
-    now = time.monotonic()
-    with _lock:
-        out = {}
-        for host, state in _hosts.items():
-            _forget_old(state, now)
-            out[host] = {"requestsLastHour": len(state["recent"]),
-                         "blockedForSeconds": max(0, int(state["until"] - now))}
-        return out
+    return {host: gate.status() for host, gate in GATES.items()}
 
 
 def least_used(hosts=("cdn.nba.com", "stats.nba.com")):
-    """The hosts in the order to ask them: ones not paused first, then the one asked
-    least in the last hour. Callers that can use either host spread their requests
-    this way instead of wearing one out."""
-    now = time.monotonic()
-    with _lock:
-        def key(host):
-            state = _hosts[host]
-            _forget_old(state, now)
-            return (now < state["until"], len(state["recent"]))
-        return sorted(hosts, key=key)
+    """The hosts in the order to ask them: ones not off or paused first, then the one
+    asked least in the last hour. Callers that can use either host spread their
+    requests this way instead of wearing one out."""
+    return sorted(hosts, key=lambda host: GATES[host].load())
 
 
 def reset():
     """Tests: forget every pause."""
-    with _lock:
-        for state in _hosts.values():
-            state.update(until=0.0, seconds=0)
-            state["recent"].clear()
+    for gate in GATES.values():
+        gate.reset()

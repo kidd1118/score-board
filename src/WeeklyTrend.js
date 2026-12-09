@@ -385,7 +385,7 @@ export default function WeeklyTrend({ week, onWeekChange }) {
   return (
     <main className="dashboard trend">
       <header className="top-bar">
-        <h1>週走勢</h1>
+        <h1>Weekly Trends</h1>
         {shown && (
           <div className="date-nav">
             <button onClick={() => onWeekChange(shiftWeek(shown, -1))}>‹ 上一週</button>
@@ -418,9 +418,9 @@ export default function WeeklyTrend({ week, onWeekChange }) {
         <>
           <p className="meta trend-status">
             {!data.enabled
-              ? '週走勢暫停中'
+              ? 'Weekly Trends 暫停中'
               : !data.open
-                ? '這週沒有例行賽，不開放週走勢'
+                ? '這週沒有例行賽，不開放 Weekly Trends'
                 : !data.locked
                   ? `鎖定時間：${formatTip(data.firstTip) || data.firstDay}${untilLabel(data.firstTip, now)}，之前可以隨時更改`
                   : data.settled
@@ -433,7 +433,7 @@ export default function WeeklyTrend({ week, onWeekChange }) {
               <PickEditor week={data.week} pool={pool} saved={saved} token={token} onSaved={setData} />
             ) : (
               <p className="notice">
-                先到 <a href="#/fantasy">Daily Fantasy</a> 加入遊戲，就能用同一個暱稱玩週走勢
+                先到 <a href="#/fantasy">Daily Fantasy</a> 加入遊戲，就能用同一個暱稱玩 Weekly Trends
               </p>
             )
           )}
@@ -464,7 +464,7 @@ export default function WeeklyTrend({ week, onWeekChange }) {
       )}
 
       <section className="standings board">
-        <h3>週走勢總排行</h3>
+        <h3>Weekly Trends 總排行</h3>
         <AllTimeBoard board={board} />
         <p className="meta">只計已結算的週。徽章：🏆 週冠軍（當週至少兩人）、📈 連續 3 週正分、🚀 單週 +30 以上</p>
       </section>

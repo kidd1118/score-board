@@ -5,17 +5,16 @@ get(), which counts requests, and after a 403 or 429 stops asking ESPN at all
 for BLOCK_START seconds (doubling, up to BLOCK_MAX, while it keeps refusing).
 Callers already treat ESPN as best effort and fall back to the NBA's data.
 """
-import collections
 import datetime as dt
 import json
 import logging
-import threading
 import time
 import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
 from cache import cached
+from source_gate import Gate
 
 log = logging.getLogger("nba")
 
@@ -40,52 +39,33 @@ class Blocked(Exception):
     """ESPN is refusing this server; we're leaving it alone for a while."""
 
 
-_lock = threading.Lock()
-_blocked_until = 0.0
-_block_seconds = 0
-_recent = collections.deque()  # time.monotonic() of each request in the last hour
-
-
-def _forget_old(now):
-    while _recent and _recent[0] < now - 3600:
-        _recent.popleft()
+GATE = Gate("espn", "ESPN", BLOCK_START, BLOCK_MAX, Blocked)
 
 
 def get(url):
-    global _blocked_until, _block_seconds
-    now = time.monotonic()
-    with _lock:
-        if now < _blocked_until:
-            raise Blocked(f"ESPN 暫時拒絕這台伺服器的連線，{int(_blocked_until - now) // 60 + 1} 分鐘後再試")
-        _recent.append(now)
-        _forget_old(now)
+    GATE.before()
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as res:
             body = res.read()
     except urllib.error.HTTPError as e:
         if e.code in (403, 429):
-            with _lock:
-                _block_seconds = min(BLOCK_MAX, _block_seconds * 2 or BLOCK_START)
-                _blocked_until = time.monotonic() + _block_seconds
-                count = len(_recent)
-            log.warning(
-                "ESPN answered %s; not asking ESPN for %d minutes (%d requests in the last hour)",
-                e.code, _block_seconds // 60, count,
-            )
-            raise Blocked(f"ESPN 拒絕這台伺服器的連線（HTTP {e.code}），{_block_seconds // 60} 分鐘後再試") from e
+            minutes, count, error = GATE.refused(f"HTTP {e.code}")
+            log.warning("ESPN answered %s; not asking ESPN for %d minutes (%d requests in the last hour)",
+                        e.code, minutes, count)
+            raise error from e
+        GATE.failed(f"HTTP {e.code}")
         raise
-    with _lock:
-        _block_seconds = 0
+    except Exception as e:
+        GATE.failed(type(e).__name__)
+        raise
+    GATE.ok()
     return body
 
 
 def status():
-    """For /status: requests in the last hour, and how long ESPN is still being left alone."""
-    now = time.monotonic()
-    with _lock:
-        _forget_old(now)
-        return {"requestsLastHour": len(_recent), "blockedForSeconds": max(0, int(_blocked_until - now))}
+    """For /status and the admin page."""
+    return GATE.status()
 
 
 LIVE_TTL = 30

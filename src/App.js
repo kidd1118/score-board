@@ -17,7 +17,7 @@ const PAGES = [
   { key: 'teams', label: 'Teams' },
   { key: 'players', label: 'Players' },
   { key: 'fantasy', label: 'Daily Fantasy' },
-  { key: 'trend', label: '週走勢' },
+  { key: 'trend', label: 'Weekly Trends' },
 ];
 
 // Routes live in the URL hash so a refresh keeps the current view:

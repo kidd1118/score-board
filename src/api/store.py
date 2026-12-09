@@ -110,6 +110,10 @@ CREATE TABLE IF NOT EXISTS trend_games (
     source    TEXT NOT NULL,
     PRIMARY KEY (week, player_id, game_id)
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 # Columns added after the first release; created on databases that predate them.
@@ -530,4 +534,17 @@ def put_trend_game(conn, week, player_id, game_id, date, points, played, source)
         " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(week, player_id, game_id) DO UPDATE SET"
         " points = excluded.points, played = excluded.played, source = excluded.source",
         (week, player_id, game_id, date, points, int(played), source),
+    )
+
+
+def get_setting(conn, key):
+    """A JSON value saved with put_setting, or None."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else None
+
+
+def put_setting(conn, key, value):
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, json.dumps(value)),
     )

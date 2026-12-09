@@ -2435,3 +2435,171 @@ body {
     margin-left: auto;
   }
 }
+
+/* ---------- admin: data sources ---------- */
+.admin-sources {
+  margin-bottom: 20px;
+}
+
+.source-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.source-head h3 {
+  margin: 0;
+}
+
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.source-card {
+  --source-color: var(--status-good);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--source-color);
+  border-radius: var(--r-md, 10px);
+  background: var(--bg);
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.source-blocked {
+  --source-color: var(--status-critical);
+}
+
+.source-paused {
+  --source-color: var(--status-warning);
+}
+
+.source-disabled {
+  --source-color: var(--muted);
+}
+
+.source-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.source-card h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.source-state {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--source-color);
+}
+
+.source-uses {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.source-card .admin-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.source-switch,
+.source-pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.source-switch input {
+  width: 18px;
+  height: 18px;
+}
+
+.source-pause input,
+.source-interval-input input {
+  width: 5.5em;
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 6px);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.source-actions button,
+.source-head button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 6px);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.source-actions button[type='submit'],
+.source-head button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.source-actions button:disabled,
+.source-head button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.source-intervals {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.source-intervals h4 {
+  margin: 0 0 8px;
+}
+
+.source-interval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.source-interval small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.source-interval-input {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.source-intervals .source-actions {
+  margin-top: 12px;
+}
