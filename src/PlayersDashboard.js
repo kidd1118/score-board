@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { readJson } from './readJson';
 import SeasonChart from './SeasonChart';
+import PlayerFantasy from './PlayerFantasy';
 
 const MAX_RESULTS = 100;
 const METRICS = [
@@ -129,6 +130,8 @@ function PlayerProfile({ playerId }) {
           </div>
         ))}
       </dl>
+
+      <PlayerFantasy playerId={p.id} />
 
       <h3>生涯例行賽平均</h3>
       <div className="summary career">

@@ -55,7 +55,7 @@ export function money(amount) {
 const fullMoney = (amount) => `$${amount.toLocaleString('en-US')}`;
 
 /** A game price: the real salary, plus the raise when the player's play is worth more. */
-function Price({ salary, baseSalary, listed = true }) {
+export function Price({ salary, baseSalary, listed = true }) {
   const raise = baseSalary != null ? salary - baseSalary : 0;
   const unlisted = listed ? '' : '（未列入合約名單，以新秀底薪計）';
   if (raise <= 0) {

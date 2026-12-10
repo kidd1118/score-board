@@ -1267,3 +1267,40 @@ def dismiss_notices(key, ids):
     with store.writing() as conn:
         store.mark_notices_seen(conn, key, ids)
     return get_notices(key)
+
+
+def player_card(player_id):
+    """Daily Fantasy facts for one player's page: this season's fantasy points per
+    game (from the season game logs the pricing already keeps), and today's price.
+    None when the player hasn't played this season."""
+    today = dt.datetime.now(nba_games.EASTERN).date().isoformat()
+    games = [(day, points) for day, points in _game_logs(today).get(player_id, []) if day <= today]
+    if not games:
+        return None
+    points = [p for _, p in games]
+    recent = points[-fantasy_pricing.RECENT_GAMES:]
+    best_day, best = max(games, key=lambda g: (g[1], g[0]))
+    player = next((p for p in _players() if p["id"] == player_id), None)
+    salary = None
+    if player:
+        pricing, table = fantasy_pricing.prices_for(today)
+        row = table.get(player_id) or {}
+        price = row.get("price", player["salary"])
+        salary = {
+            "date": today,
+            "base": player["salary"],
+            "listed": player["salaryListed"],
+            "price": price,
+            "adjustment": price - player["salary"],
+            "expected": row.get("expected"),
+            "pricing": pricing,
+        }
+    return {
+        "season": _season_for(today),
+        "games": [{"date": day, "points": p} for day, p in games],
+        "gp": len(points),
+        "average": round(sum(points) / len(points), 1),
+        "recent": {"games": len(recent), "average": round(sum(recent) / len(recent), 1)},
+        "best": {"date": best_day, "points": best},
+        "salary": salary,
+    }

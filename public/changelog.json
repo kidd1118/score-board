@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-player-fantasy",
+      "date": "2026-12-10",
+      "title": "球員頁加上 Daily Fantasy 積分",
+      "items": [
+        "在 Players 點進球員，可以看到他本季的 Fantasy 平均積分、近 10 場平均、最高單場和出賽數",
+        "今天的遊戲價格（含身價調整）和預期積分",
+        "本季每場積分的長條圖，高於平均的場次會標亮"
+      ]
+    },
+    {
       "id": "2026-12-09-weekly-trends",
       "date": "2026-12-09",
       "title": "「週走勢」改名為 Weekly Trends",

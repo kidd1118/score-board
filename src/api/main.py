@@ -91,6 +91,14 @@ def get_players(active: Union[bool, None] = None):
     players = nba_players.get_players(active)
     return {"players": players}
 
+# Daily Fantasy facts for the player page: this season's fantasy points per game, today's price.
+@app.get("/player/{player_id}/fantasy")
+def get_player_fantasy(player_id: int):
+    card = _nba(lambda: nba_fantasy.player_card(player_id))
+    if card is None:
+        raise HTTPException(status_code=404, detail="這位球員本季還沒出賽")
+    return card
+
 @app.get("/player/{player_id}/profile")
 def get_player_profile(player_id: int):
     try:

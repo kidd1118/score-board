@@ -4,7 +4,7 @@ NBA 資料儀表板，包含四個頁面：
 
 - **Games**：今日即時比分（進行中的比賽每 30 秒自動更新），也可查詢任意日期的賽果；每場比賽有完整數據頁，並顯示 Fantasy 積分
 - **Teams**：東西區戰績榜，以及各隊的本季數據排名、每場得失分差、近期賽果與球員名單
-- **Players**：搜尋球員，查看基本資料、生涯平均與逐季數據
+- **Players**：搜尋球員，查看基本資料、生涯平均與逐季數據；本季有出賽的球員另有 Daily Fantasy 區塊：本季平均積分、近 10 場平均、最高單場、出賽數、今天的遊戲價格與預期積分，以及本季每場積分的長條圖
 - **Daily Fantasy**：多人遊戲，每天在薪資上限內挑 6 位球員組成陣容，依當天實際數據計算積分，並有當日、每週、每月與總排行榜和成就徽章
 
 前端是 React（Create React App），後端是 FastAPI，資料來自 [nba_api](https://github.com/swar/nba_api)。
@@ -841,6 +841,7 @@ fly ssh console -a nbaccarat-dashboard     # 進到機器裡
 | `GET /team/{abbr}` | 以縮寫查詢球隊，例如 `BOS` |
 | `GET /player/?active=true` | 球員名單（`active` 省略則包含退役球員） |
 | `GET /player/{player_id}/profile` | 球員資料與逐季數據 |
+| `GET /player/{player_id}/fantasy` | 球員頁的 Daily Fantasy 資訊：本季每場積分 `games`、平均 `average`、近 10 場 `recent`、最高單場 `best`、出賽 `gp`、今天的遊戲價格 `salary`（`base` 真實薪水、`price`、`adjustment`、`expected`、`pricing`）；本季沒出賽回傳 404 |
 | `GET /player/{name}` | 以全名搜尋球員 |
 | `POST /fantasy/users` | 以 `{"name": "暱稱"}` 加入遊戲，回傳 `{name, token}`；暱稱已被使用回傳 409 |
 | `GET /fantasy/me` | 以 `X-Fantasy-Token` 標頭查詢自己的暱稱與是否設了 PIN 碼（`hasPin`）；金鑰無效回傳 401 |

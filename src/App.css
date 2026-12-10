@@ -2603,3 +2603,95 @@ body {
 .source-intervals .source-actions {
   margin-top: 12px;
 }
+
+/* ---------- player page: Daily Fantasy ---------- */
+.player-fantasy {
+  margin-bottom: 8px;
+}
+
+.fantasy-price {
+  margin: 12px 0;
+}
+
+.fantasy-price strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.fantasy-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.fantasy-games {
+  margin: 12px 0 4px;
+}
+
+.fantasy-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fantasy-bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.fantasy-bar.above {
+  background: var(--accent);
+}
+
+.fantasy-avg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--muted);
+  pointer-events: none;
+}
+
+.fantasy-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.fantasy-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.fantasy-key:first-child {
+  margin-left: 0;
+}
+
+.fantasy-key.above {
+  background: var(--accent);
+}
+
+.fantasy-key.line {
+  width: 14px;
+  height: 0;
+  border-top: 1px dashed var(--muted);
+  background: none;
+}
+
+.fantasy-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-top: 4px;
+}
