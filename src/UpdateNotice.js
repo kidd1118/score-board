@@ -4,23 +4,25 @@ import { useCallback, useEffect, useState } from 'react';
 // what's new (public/changelog.json, newest entry first). The id of the newest
 // entry someone has seen is kept in this browser.
 const SEEN_KEY = 'nba-seen-update';
+// The deployed bundle someone chose not to reload for yet; that deploy isn't announced again.
+const SKIPPED_KEY = 'nba-skipped-build';
 const CHECK_EVERY = 5 * 60 * 1000;
 // Someone who has never seen a note gets only the newest one, and only while it's recent.
 const NEW_VISITOR_DAYS = 14;
 const MAIN_SCRIPT = /\/static\/js\/main\.\w+\.js/;
 const base = process.env.PUBLIC_URL || '';
 
-function readSeen() {
+function read(key) {
   try {
-    return localStorage.getItem(SEEN_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeSeen(id) {
+function write(key, value) {
   try {
-    localStorage.setItem(SEEN_KEY, id);
+    localStorage.setItem(key, value);
   } catch {
     // storage blocked: the note shows again next time
   }
@@ -58,7 +60,7 @@ export default function UpdateNotice() {
       const res = await fetch(`${base}/changelog.json`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setNotes(unseenEntries(data?.entries, readSeen()));
+      setNotes(unseenEntries(data?.entries, read(SEEN_KEY)));
     } catch {
       // no notes this time
     }
@@ -74,8 +76,8 @@ export default function UpdateNotice() {
     const check = async () => {
       try {
         const deployed = await deployedScript();
-        if (deployed && deployed !== current) {
-          setStale(true);
+        if (deployed && deployed !== current && deployed !== read(SKIPPED_KEY)) {
+          setStale(deployed);
           loadNotes();
         }
       } catch {
@@ -93,10 +95,12 @@ export default function UpdateNotice() {
 
   if (!stale && notes.length === 0) return null;
 
-  const markSeen = () => notes[0] && writeSeen(notes[0].id);
+  const markSeen = () => notes[0] && write(SEEN_KEY, notes[0].id);
   const dismiss = () => {
     markSeen();
+    if (stale) write(SKIPPED_KEY, stale);
     setNotes([]);
+    setStale(false);
   };
   const reload = () => {
     markSeen();
@@ -121,15 +125,14 @@ export default function UpdateNotice() {
         ))}
       </div>
       <div className="update-notice-actions">
-        {stale ? (
+        {stale && (
           <button type="button" className="primary-button" onClick={reload}>
             重新整理
           </button>
-        ) : (
-          <button type="button" onClick={dismiss}>
-            知道了
-          </button>
         )}
+        <button type="button" onClick={dismiss}>
+          {stale ? '稍後' : '知道了'}
+        </button>
       </div>
     </section>
   );

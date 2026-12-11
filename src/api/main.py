@@ -436,8 +436,22 @@ def admin_backup_download():
 
 
 # Declared last so every API route above wins over a file with the same path.
+class _Frontend(StaticFiles):
+    """The built site. Hashed bundles under /static/ never change, so they're cached
+    for good; everything else (index.html, changelog.json) is checked with the
+    server every time, so a new deploy is picked up on the next load."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path.startswith("static/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if (BUILD_DIR / "index.html").exists():
-    app.mount("/", StaticFiles(directory=BUILD_DIR, html=True), name="frontend")
+    app.mount("/", _Frontend(directory=BUILD_DIR, html=True), name="frontend")
 else:
     @app.get("/")
     def root():

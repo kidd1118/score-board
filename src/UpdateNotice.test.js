@@ -57,3 +57,24 @@ test('asks to reload when a new build is deployed', async () => {
   expect(await screen.findByText('網站已更新，重新整理即可使用新版')).toBeInTheDocument();
   expect(screen.getByText('重新整理')).toBeInTheDocument();
 });
+
+test('a deploy put off with 稍後 is not announced again', async () => {
+  jest.useFakeTimers();
+  localStorage.setItem('nba-seen-update', 'b');
+  const script = document.createElement('script');
+  script.setAttribute('src', '/static/js/main.aaa111.js');
+  script.dataset.test = '1';
+  document.head.appendChild(script);
+  mockFetch('<script defer src="/static/js/main.bbb222.js"></script>');
+  render(<UpdateNotice />);
+  await act(async () => {
+    jest.advanceTimersByTime(5 * 60 * 1000);
+  });
+  fireEvent.click(await screen.findByText('稍後'));
+  expect(screen.queryByText('網站已更新，重新整理即可使用新版')).not.toBeInTheDocument();
+  expect(localStorage.getItem('nba-skipped-build')).toBe('/static/js/main.bbb222.js');
+  await act(async () => {
+    jest.advanceTimersByTime(10 * 60 * 1000);
+  });
+  expect(screen.queryByText('網站已更新，重新整理即可使用新版')).not.toBeInTheDocument();
+});
