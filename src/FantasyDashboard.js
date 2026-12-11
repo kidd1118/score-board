@@ -1353,6 +1353,10 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
                   ))}
                 </div>
 
+                {activeSlot && (
+                  // Only shown on phones, where the picker floats over the page.
+                  <div className="picker-backdrop" aria-hidden="true" onClick={() => setActiveSlot(null)} />
+                )}
                 {activeSlot &&
                   (pool ? (
                     <PlayerPicker
