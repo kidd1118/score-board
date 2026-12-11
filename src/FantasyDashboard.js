@@ -324,7 +324,6 @@ function PlayerPicker({ slot, pool, pickedIds, budget, saving, onChoose, onClose
         placeholder="搜尋球員姓名或球隊縮寫（例如 BOS）…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        autoFocus
       />
       <div className="picker-tools">
         <select aria-label="排序" value={sort} onChange={(e) => setSort(e.target.value)}>
