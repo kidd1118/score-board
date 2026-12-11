@@ -48,11 +48,22 @@ SEASON_SCHEDULE_TTL = 6 * 60 * 60
 RETRY_AFTER = 10 * 60  # between attempts to fix baselines that aren't ready
 RECORD_EVERY = 60  # between passes that store finished games
 
-BADGES = [
+BADGES = [  # display order
     {"id": "trend_champion", "icon": "🏆", "name": "週冠軍", "description": "Weekly Trends 拿過第一（當週至少兩人參加）"},
-    {"id": "trend_streak", "icon": "📈", "name": "連續正分", "description": "Weekly Trends 連續 3 週正分"},
+    {"id": "trend_podium", "icon": "🥈", "name": "週前三", "description": "Weekly Trends 單週前三名（當週至少 4 人參加）"},
     {"id": "trend_plus30", "icon": "🚀", "name": "單週 +30", "description": "Weekly Trends 單週 +30 分以上"},
+    {"id": "trend_oracle", "icon": "🔮", "name": "先知", "description": "選中單週比基準高 15 分以上的球員"},
+    {"id": "trend_allup", "icon": "🎯", "name": "三箭齊發", "description": "同一週選的 3 位球員都是正分"},
+    {"id": "trend_streak", "icon": "📈", "name": "連續正分", "description": "Weekly Trends 連續 3 週正分"},
+    {"id": "trend_veteran", "icon": "📆", "name": "週週報到", "description": "參加滿 10 週 Weekly Trends"},
+    {"id": "both", "icon": "🎽", "name": "雙棲", "description": "同一週同時玩 Daily Fantasy 和 Weekly Trends"},
 ]
+BADGE_TIERS = [("trend_podium", "trend_champion")]
+PLUS_WEEK = 30
+ORACLE_CHANGE = 15
+STREAK_WEEKS = 3
+VETERAN_WEEKS = 10
+PODIUM_PLAYERS = 4
 
 _lock = threading.Lock()
 _attempts = {}  # week -> time.monotonic() of the last try to fix its baselines
@@ -549,31 +560,69 @@ def get_week(week, key=None):
 
 # ---------- all weeks ----------
 
-def _badges(weeks):
-    """{user key: set of badge ids} from settled weeks."""
+def _badges(weeks, changes=None, lineups=None):
+    """{user key: set of badge ids} from settled weeks.
+
+    `changes` is {week: {player id: change}} for the settled weeks and `lineups`
+    the Daily Fantasy lineups (for 雙棲). Only the highest tier of a chain is kept.
+    """
     earned = {}
     streak = {}
     previous = {}
+    played = {}
     for week in sorted(weeks):
         entries = {k: e for k, e in weeks[week].items() if e["finalTotal"] is not None}
         if not entries:
             continue
-        best = max(e["finalTotal"] for e in entries.values())
+        totals = [e["finalTotal"] for e in entries.values()]
+        best = max(totals)
+        week_changes = (changes or {}).get(week, {})
         for key, e in entries.items():
             got = earned.setdefault(key, set())
-            if len(entries) >= 2 and e["finalTotal"] == best:
+            played[key] = played.get(key, 0) + 1
+            total = e["finalTotal"]
+            if len(entries) >= 2 and total == best:
                 got.add("trend_champion")
-            if e["finalTotal"] >= 30:
+            if len(entries) >= PODIUM_PLAYERS and sum(t > total for t in totals) < 3:
+                got.add("trend_podium")
+            if total >= PLUS_WEEK:
                 got.add("trend_plus30")
-            if e["finalTotal"] > 0:
+            picked = [week_changes[p["id"]] for p in e.get("picks", []) if p["id"] in week_changes]
+            if any(c >= ORACLE_CHANGE for c in picked):
+                got.add("trend_oracle")
+            if len(picked) == PICKS and all(c > 0 for c in picked):
+                got.add("trend_allup")
+            if total > 0:
                 consecutive = previous.get(key) == _shift(week, -7)
                 streak[key] = streak.get(key, 0) + 1 if consecutive else 1
-                if streak[key] >= 3:
+                if streak[key] >= STREAK_WEEKS:
                     got.add("trend_streak")
             else:
                 streak[key] = 0
             previous[key] = week
-    return earned
+    for key, count in played.items():
+        if count >= VETERAN_WEEKS:
+            earned[key].add("trend_veteran")
+    for key in nf.played_both(lineups or {}, weeks) & set(played):
+        earned[key].add("both")
+    return {key: nf.highest_tiers(ids, BADGE_TIERS) for key, ids in earned.items()}
+
+
+def _week_changes(conn, weeks):
+    """{week: {player id: change}} for every settled week, from its fixed baselines and stored games."""
+    changes = {}
+    for week, entries in weeks.items():
+        if not any(e["finalTotal"] is not None for e in entries.values()):
+            continue
+        fixed = store.trend_baselines(conn, week)
+        if not fixed:
+            continue
+        baselines, games = fixed[1], store.trend_games(conn, week)
+        changes[week] = {
+            pid: form_change([r["points"] for r in games.get(pid, {}).values() if r["played"]], b["baseline"])
+            for pid, b in baselines.items()
+        }
+    return changes
 
 
 def get_leaderboard():
@@ -581,6 +630,7 @@ def get_leaderboard():
     with store.reading() as conn:
         weeks = store.all_trend_entries(conn)
         names = _names(conn)
+        changes = _week_changes(conn, weeks)
     stats = {}
     for week, entries in weeks.items():
         done = {k: e for k, e in entries.items() if e["finalTotal"] is not None}
@@ -592,7 +642,7 @@ def get_leaderboard():
             s["best"] = e["finalTotal"] if s["best"] is None else max(s["best"], e["finalTotal"])
             if len(done) >= 2 and e["finalTotal"] == best:
                 s["wins"] += 1
-    badges = _badges(weeks)
+    badges = _badges(weeks, changes, nf._load()["lineups"])
     rows = [
         {"player": names.get(key, key), **s, "badges": sorted(badges.get(key, set()), key=[b["id"] for b in BADGES].index)}
         for key, s in stats.items()

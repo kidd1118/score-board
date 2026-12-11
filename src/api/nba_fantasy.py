@@ -963,17 +963,73 @@ def get_daily_leaderboard(date):
 
 PERIODS = ("week", "month")
 
-BADGES = [
+BADGES = [  # display order
+    {"id": "dynasty", "icon": "🏰", "name": "王朝", "description": "累計拿過 10 次單日冠軍"},
     {"id": "champion", "icon": "👑", "name": "單日冠軍", "description": "拿過單日第一（當天至少兩人參加）"},
+    {"id": "podium", "icon": "🥉", "name": "頒獎台", "description": "單日前三名（當天至少 4 人參加）"},
+    {"id": "back2back", "icon": "⚡", "name": "連霸", "description": "連續 2 個比賽日拿單日第一"},
+    {"id": "club400", "icon": "🌋", "name": "400 分俱樂部", "description": "單日總積分達到 400 分"},
     {"id": "club300", "icon": "💯", "name": "300 分俱樂部", "description": "單日總積分達到 300 分"},
+    {"id": "century", "icon": "🚀", "name": "百分球員", "description": "選中單場 100 分以上的球員"},
     {"id": "sniper", "icon": "🎯", "name": "神準", "description": "選中單場 70 分以上的球員"},
+    {"id": "gem", "icon": "💎", "name": "撿到寶", "description": "選中薪水 $5M 以下、單場 50 分以上的球員"},
+    {"id": "unicorn", "icon": "🦄", "name": "獨具慧眼", "description": "當天所有人選的球員裡最高分的那位，只有你選他（當天至少兩人參加）"},
+    {"id": "thrifty", "icon": "💰", "name": "小資奇蹟", "description": "總薪資不到上限的 80%，單日還拿到 250 分"},
+    {"id": "allfire", "icon": "🧱", "name": "全員開火", "description": "6 位球員每位都拿到 30 分以上"},
+    {"id": "streak30", "icon": "🗓️", "name": "全勤", "description": "連續 30 個比賽日都有組陣容"},
     {"id": "streak", "icon": "🔥", "name": "連續 7 天", "description": "連續 7 個比賽日都有組陣容"},
+    {"id": "hall", "icon": "🎖️", "name": "名人堂", "description": "參加滿 50 天"},
     {"id": "veteran", "icon": "📅", "name": "老玩家", "description": "參加滿 10 天"},
+    {"id": "both", "icon": "🎽", "name": "雙棲", "description": "同一週同時玩 Daily Fantasy 和 Weekly Trends"},
+]
+# Levels of the same badge, lowest first: only the highest earned one is shown.
+BADGE_TIERS = [
+    ("podium", "champion", "dynasty"),
+    ("sniper", "century"),
+    ("club300", "club400"),
+    ("streak", "streak30"),
+    ("veteran", "hall"),
 ]
 CLUB_TOTAL = 300
+CLUB_TOTAL_HIGH = 400
 SNIPER_POINTS = 70
+CENTURY_POINTS = 100
 STREAK_DAYS = 7
+STREAK_DAYS_HIGH = 30
 VETERAN_DAYS = 10
+HALL_DAYS = 50
+DYNASTY_WINS = 10
+PODIUM_PLAYERS = 4  # at least this many lineups on the day
+GEM_SALARY = 5_000_000
+GEM_POINTS = 50
+THRIFTY_SHARE = 0.8  # of the salary cap
+THRIFTY_TOTAL = 250
+ALLFIRE_POINTS = 30
+
+
+def highest_tiers(ids, tiers):
+    """Drop every badge outranked by a higher level of the same badge."""
+    ids = set(ids)
+    for chain in tiers:
+        held = [b for b in chain if b in ids]
+        ids -= set(held[:-1])
+    return ids
+
+
+def played_both(lineups, trend_weeks):
+    """User keys who, in some week, had a Daily Fantasy lineup and Weekly Trends picks."""
+    fantasy_weeks = {}
+    for date, entries in lineups.items():
+        day = dt.date.fromisoformat(date)
+        monday = (day - dt.timedelta(days=day.weekday())).isoformat()
+        for key in entries:
+            fantasy_weeks.setdefault(key, set()).add(monday)
+    return {
+        key
+        for week, entries in trend_weeks.items()
+        for key, entry in entries.items()
+        if entry.get("picks") and week in fantasy_weeks.get(key, ())
+    }
 
 
 def _period_range(period, date):
@@ -998,31 +1054,81 @@ def _longest_streak(days, calendar):
 
 
 def _badges(data, stats):
-    """{key: [badge id, ...]} earned over every day, whatever period is shown."""
+    """{key: [badge id, ...]} earned over every day, whatever period is shown.
+    Only days whose every lineup is settled count for places (podium, back-to-back,
+    one-of-a-kind); pick points count as soon as a lineup is settled."""
     calendar = sorted(data["lineups"])
-    played = {}
-    sniper = set()
-    for date, entries in data["lineups"].items():
+    played, earned, wins = {}, {}, {}
+    for date in calendar:
+        entries = data["lineups"][date]
         for key, entry in entries.items():
             played.setdefault(key, set()).add(date)
-            if any(points >= SNIPER_POINTS for points in (entry.get("pickPoints") or {}).values()):
-                sniper.add(key)
-    earned = {}
+            got = earned.setdefault(key, set())
+            points = entry.get("pickPoints") or {}
+            if not _settled(entry):
+                continue
+            if any(p >= CENTURY_POINTS for p in points.values()):
+                got.add("century")
+            if any(p >= SNIPER_POINTS for p in points.values()):
+                got.add("sniper")
+            slots = entry.get("slots", {})
+            picks = slots.values()
+            if any(_pick_salary(pick) <= GEM_SALARY and points.get(slot, 0) >= GEM_POINTS for slot, pick in slots.items()):
+                got.add("gem")
+            total = entry["finalTotal"]
+            if total >= CLUB_TOTAL_HIGH:
+                got.add("club400")
+            if total >= CLUB_TOTAL:
+                got.add("club300")
+            if total >= THRIFTY_TOTAL and sum(_pick_salary(p) for p in picks) < THRIFTY_SHARE * SALARY_CAP:
+                got.add("thrifty")
+            if len(points) == len(SLOTS) and all(p >= ALLFIRE_POINTS for p in points.values()):
+                got.add("allfire")
+        if len(entries) < 2 or not all(_settled(e) for e in entries.values()):
+            continue
+        totals = {key: e["finalTotal"] for key, e in entries.items()}
+        ordered = sorted(set(totals.values()), reverse=True)
+        for key, total in totals.items():
+            if total == ordered[0]:
+                wins.setdefault(key, []).append(date)
+            if len(entries) >= PODIUM_PLAYERS and sum(1 for t in totals.values() if t > total) < 3:
+                earned[key].add("podium")
+        # One-of-a-kind: the best-scoring pick of the day, picked by one lineup only.
+        # pickPoints is keyed by slot; a player scores the same in every lineup.
+        owners, scored = {}, {}
+        for key, e in entries.items():
+            for slot, p in (e.get("pickPoints") or {}).items():
+                pid = e["slots"][slot]["id"]
+                owners.setdefault(pid, set()).add(key)
+                scored[pid] = p
+        if scored:
+            best = max(scored.values())
+            for pid, p in scored.items():
+                if p == best and len(owners[pid]) == 1:
+                    earned[next(iter(owners[pid]))].add("unicorn")
+    index = {day: i for i, day in enumerate(calendar)}
+    for key, days in wins.items():
+        earned[key].add("champion")
+        if len(days) >= DYNASTY_WINS:
+            earned[key].add("dynasty")
+        if any(index[b] - index[a] == 1 for a, b in zip(days, days[1:])):
+            earned[key].add("back2back")
+    with store.reading() as conn:
+        trend_weeks = store.all_trend_entries(conn)
+    for key in played_both(data["lineups"], trend_weeks) & set(played):
+        earned[key].add("both")
     for key, days in played.items():
-        s = stats.get(key, {})
-        ids = []
-        if s.get("wins"):
-            ids.append("champion")
-        if (s.get("best") or 0) >= CLUB_TOTAL:
-            ids.append("club300")
-        if key in sniper:
-            ids.append("sniper")
-        if _longest_streak(days, calendar) >= STREAK_DAYS:
-            ids.append("streak")
+        streak = _longest_streak(days, calendar)
+        if streak >= STREAK_DAYS_HIGH:
+            earned[key].add("streak30")
+        if streak >= STREAK_DAYS:
+            earned[key].add("streak")
+        if len(days) >= HALL_DAYS:
+            earned[key].add("hall")
         if len(days) >= VETERAN_DAYS:
-            ids.append("veteran")
-        earned[key] = ids
-    return earned
+            earned[key].add("veteran")
+    order = [b["id"] for b in BADGES]
+    return {key: sorted(highest_tiers(ids, BADGE_TIERS), key=order.index) for key, ids in earned.items()}
 
 
 def _standings(data, dates):
