@@ -74,6 +74,20 @@ UNLISTED_SALARY = 1_357_763
 BBREF_TEAMS = {"BRK": "BKN", "CHO": "CHA", "PHO": "PHX"}
 
 SCHEDULED, LIVE, FINAL = 1, 2, 3
+
+
+def started(game, now=None):
+    """Has the game tipped off, for locking picks? Yes once the NBA says so, or once
+    its scheduled start time has passed: the NBA's status (and our copy of it, which
+    is refreshed every minute or so) often lags tip-off by a few minutes, and picks
+    must not change after the ball goes up. Games with no start time wait for the NBA."""
+    if game.get("status", SCHEDULED) != SCHEDULED:
+        return True
+    start = game.get("startTimeUTC")
+    if not start:
+        return False
+    now = now or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return now >= start
 PLAYERS_TTL = 6 * 60 * 60
 LIVE_BOX_TTL = 30  # matches the page's refresh, so each refresh asks NBA at most once
 FINAL_BOX_TTL = 6 * 60 * 60
@@ -642,7 +656,7 @@ def get_pool(date):
 def _base_pool(date):
     """get_pool() at real salaries."""
     by_team = _games_by_team(date)
-    upcoming = any(g["status"] == SCHEDULED for g in by_team.values())
+    upcoming = any(not started(g) for g in by_team.values())
     injuries = nba_injuries.statuses_for(date) if upcoming else None
     try:
         logs = _game_logs(date)
@@ -654,7 +668,7 @@ def _base_pool(date):
         game = by_team.get(p["teamId"])
         if not game:
             continue
-        locked = game["status"] != SCHEDULED
+        locked = started(game)
         pool.append({
             **p,
             "slots": eligible_slots(p["position"]),
@@ -681,7 +695,7 @@ def _slot_view(slot, pick, games_by_id, reveal, injuries, b2b=None):
     if not pick:
         return empty
     game = games_by_id.get(pick["gameId"])
-    locked = bool(game) and game["status"] != SCHEDULED
+    locked = bool(game) and started(game)
     if not reveal and not locked:
         return {**empty, "hidden": True}
     view = {
@@ -697,7 +711,8 @@ def _slot_view(slot, pick, games_by_id, reveal, injuries, b2b=None):
         "injury": injuries.get(pick["name"], pick["team"]) if injuries and not locked else None,
     }
     if locked:
-        stats = _box(game)["players"].get(pick["id"])
+        # Locked by the clock before the NBA reports tip-off: no box score yet.
+        stats = _box(game)["players"].get(pick["id"]) if game["status"] != SCHEDULED else None
         if stats:
             view["stats"] = stats
             view["points"] = fantasy_points(stats)
@@ -715,7 +730,7 @@ def get_lineup(date, key, reveal=True):
     games_by_id = {g["id"]: g for g in nba_games.get_games(date)["games"]} if picks else {}
     # Only look up injuries when a visible pick hasn't tipped off yet.
     upcoming = any(
-        games_by_id.get(p["gameId"], {}).get("status") == SCHEDULED for p in picks.values()
+        p["gameId"] in games_by_id and not started(games_by_id[p["gameId"]]) for p in picks.values()
     )
     injuries = nba_injuries.statuses_for(date) if upcoming and reveal else None
     b2b = _back_to_back(date) if picks else None
@@ -768,7 +783,7 @@ def save_lineup(date, key, picks):
                 continue
             if old:
                 old_game = next((g for g in by_team.values() if g["id"] == old["gameId"]), None)
-                if old_game and old_game["status"] != SCHEDULED:
+                if old_game and started(old_game):
                     raise LineupError(f"{old['name']} 的比賽已經開始，不能換下")
             if not new_id:
                 continue
@@ -880,7 +895,7 @@ def best_lineup(date, key):
     games_by_id = {g["id"]: g for g in nba_games.get_games(date)["games"]}
     locked = {
         slot: pick for slot, pick in current.items()
-        if games_by_id.get(pick["gameId"], {}).get("status", SCHEDULED) != SCHEDULED
+        if pick["gameId"] in games_by_id and started(games_by_id[pick["gameId"]])
     }
     open_slots = [slot for slot in SLOTS if slot not in locked]
     if not open_slots:

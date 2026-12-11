@@ -30,6 +30,26 @@ const STAT_LABELS = [
 const MAX_POOL_ROWS = 80;
 const REFRESH_MS = 30000;
 const SCHEDULED = 1;
+
+/** Tipped off: the NBA says so, or its scheduled start time has passed. Picks lock
+ * then, even before the NBA's data catches up (the server checks the same way). */
+export function hasStarted(game, now = Date.now()) {
+  if (!game) return false;
+  if (game.status !== SCHEDULED) return true;
+  return !!game.startTimeUTC && Date.parse(game.startTimeUTC) <= now;
+}
+
+/** The server's lineup or pool, with anything that has tipped off since marked locked. */
+function lockStarted(data, key, now) {
+  if (!data) return data;
+  let changed = false;
+  const items = data[key].map((item) => {
+    if (item.locked || !hasStarted(item.game, now)) return item;
+    changed = true;
+    return { ...item, locked: true };
+  });
+  return changed ? { ...data, [key]: items } : data;
+}
 const LIVE = 2;
 
 const recentAvg = (p) => p.recent?.avg ?? -1;
@@ -252,7 +272,7 @@ function SlotCard({ slot, active, editable, onPick, onRemove }) {
       )}
       <div className="slot-actions">
         {locked ? (
-          <span className="lock">比賽已開始，已鎖定</span>
+          <span className="lock">{game?.status === SCHEDULED ? '已到開賽時間，已鎖定' : '比賽已開始，已鎖定'}</span>
         ) : (
           editable && (
             <>
@@ -972,8 +992,8 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
   const [hasPin, setHasPin] = useState(false);
   // Another player's lineup being looked at; null shows your own.
   const [viewing, setViewing] = useState(null);
-  const [lineup, setLineup] = useState(null);
-  const [pool, setPool] = useState(null);
+  const [lineupData, setLineup] = useState(null);
+  const [poolData, setPool] = useState(null);
   const [daily, setDaily] = useState(null);
   const [overall, setOverall] = useState(null);
   const [top, setTop] = useState(null);
@@ -985,6 +1005,8 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
   const [period, setPeriod] = useState('all');
   const [notice, setNotice] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  const lineup = useMemo(() => lockStarted(lineupData, 'slots', now), [lineupData, now]);
+  const pool = useMemo(() => lockStarted(poolData, 'players', now), [poolData, now]);
   const lineupRequest = useRef(0);
 
   useEffect(() => {
@@ -1112,12 +1134,13 @@ export default function FantasyDashboard({ date = null, onDateChange }) {
       .catch((e) => setError(e.message));
   }, [activeSlot, pool, day]);
 
-  // Keeps the tip-off countdown in the alerts current.
-  const waiting = mine && lineup?.slots.some((s) => s.player && !s.locked);
+  // Keeps the tip-off countdown current, and locks players the moment their game
+  // is due to start, while the lineup has open picks or the picker is open.
+  const waiting = (mine && lineup?.slots.some((s) => s.player && !s.locked)) || !!activeSlot;
   useEffect(() => {
     if (!waiting) return undefined;
     setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 60000);
+    const id = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(id);
   }, [waiting]);
 

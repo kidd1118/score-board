@@ -99,7 +99,7 @@ def _ready(date):
 
 
 def _started(date):
-    return any(g["status"] != nba_fantasy.SCHEDULED for g in nba_games.get_games(date)["games"])
+    return any(nba_fantasy.started(g) for g in nba_games.get_games(date)["games"])
 
 
 def prices_for(date):
@@ -206,7 +206,7 @@ def _m(amount):
 def reprice(date, slots, table, pool, games):
     """(new slots, notices) for one lineup at the fixed prices. See the module docstring."""
     def open_(pick):
-        return games.get(pick["gameId"], {}).get("status", nba_fantasy.SCHEDULED) == nba_fantasy.SCHEDULED
+        return pick["gameId"] not in games or not nba_fantasy.started(games[pick["gameId"]])
 
     new, raises = {}, []
     for slot, pick in slots.items():

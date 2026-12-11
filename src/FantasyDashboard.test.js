@@ -4,7 +4,9 @@ import App from './App';
 const DATE = '2026-11-25';
 const TOKEN = 'secret-token';
 const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH'];
-const game = { id: 'g1', status: 1, statusText: '7:00 pm ET', startTimeUTC: '2026-11-26T00:00:00Z', home: true, opponent: 'NYK' };
+// Tips off three hours from now: picks lock at the scheduled start time.
+const LATER = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+const game = { id: 'g1', status: 1, statusText: '7:00 pm ET', startTimeUTC: LATER, home: true, opponent: 'NYK' };
 const emptySlot = (slot) => ({ slot, player: null, game: null, stats: null, points: 0, locked: false, hidden: false });
 
 const CAP = 148465000;
@@ -359,4 +361,32 @@ test('notices about swapped players show until dismissed', async () => {
   expect(screen.queryByText('陣容：A 漲價，已自動換成 B')).not.toBeInTheDocument();
   const seen = global.fetch.mock.calls.find(([url]) => url === '/fantasy/me/notices/seen');
   expect(JSON.parse(seen[1].body)).toEqual({ ids: [7] });
+});
+
+const passedTip = () => new Date(Date.now() - 60 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+
+test('a pick locks at its scheduled tip-off, before the NBA reports the game started', async () => {
+  const tipped = { ...game, startTimeUTC: passedTip() }; // the NBA still says "scheduled"
+  currentLineup = {
+    ...savedLineup,
+    slots: savedLineup.slots.map((s) => (s.slot === 'PG' ? { ...s, game: tipped } : s)),
+  };
+  render(<App />);
+  expect(await screen.findByText('已到開賽時間，已鎖定')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '更換' })).not.toBeInTheDocument();
+});
+
+test('the picker locks players whose scheduled tip-off has passed', async () => {
+  const original = pool.players[0].game;
+  pool.players[0].game = { ...original, startTimeUTC: passedTip() };
+  try {
+    render(<App />);
+    fireEvent.click((await screen.findAllByRole('button', { name: '選擇球員' }))[0]); // PG
+    await screen.findByText('選擇 PG（控球後衛）');
+    const row = screen.getByText('Jayson Tatum').closest('button');
+    expect(row).toBeDisabled();
+    expect(row).toHaveTextContent('已開賽');
+  } finally {
+    pool.players[0].game = original;
+  }
 });
